@@ -56,7 +56,9 @@ function validPoint(point: ForecastPoint): boolean {
 export function forecastPresentationAt(
   snapshot: ViewerSnapshot,
   serverNowMs: number,
+  enabled = true,
 ): ForecastPresentation {
+  if (!enabled) return { kind: 'hidden' }
   const status = snapshot.forecast.status
 
   if (pendingStatus(status)) {

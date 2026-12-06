@@ -72,4 +72,19 @@ describe('forecast presentation policy', () => {
     expect(forecastHorizonLabel(90)).toBe('1 ч 30 мин')
     expect(forecastHorizonLabel(45)).toBe('45 мин')
   })
+
+  it('displays an opted-in short trend only while its sensor sample is fresh', () => {
+    const trend = {
+      ...snapshot,
+      forecast: {
+        ...snapshot.forecast,
+        modelVersion: 'trend-15-v1',
+        horizonMinutes: 15,
+        points: snapshot.forecast.points,
+      },
+    }
+    expect(forecastPresentationAt(trend, now, false)).toEqual({ kind: 'hidden' })
+    expect(forecastPresentationAt(trend, now, true).kind).toBe('ready')
+    expect(forecastPresentationAt(trend, now + 60_001, true)).toEqual({ kind: 'hidden' })
+  })
 })

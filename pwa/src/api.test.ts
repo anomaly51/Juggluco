@@ -71,7 +71,7 @@ describe('viewer API', () => {
     expect(result.targetRange.lowMmolL).toBe(4.2)
     expect(result.insulinEvents.map((event) => event.insulinName)).toEqual(['Tresiba', 'NovoRapid'])
     expect(fetchMock).toHaveBeenCalledWith(
-      '/v1/viewer/snapshot?glucose_limit=1500&event_limit=500',
+      '/v1/viewer/snapshot?glucose_limit=1500&event_limit=500&forecast_mode=trend15',
       expect.objectContaining({ credentials: 'include', cache: 'no-store', redirect: 'error' }),
     )
   })

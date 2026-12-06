@@ -17,6 +17,7 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import androidx.appcompat.widget.SwitchCompat;
 import androidx.core.content.ContextCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
@@ -26,7 +27,7 @@ import java.text.DateFormat;
 import java.util.Date;
 import java.util.Locale;
 
-/** Full-screen, read-only explanation of the personal forecast state. */
+/** Display settings and the current glucose trend. */
 final class ForecastDetailsPage {
     private static final long FRESHNESS_TICK_MS = 30_000L;
 
@@ -121,6 +122,20 @@ final class ForecastDetailsPage {
         modelBody = root.findViewById(R.id.forecast_details_model_body);
         modelChevron = root.findViewById(R.id.forecast_details_model_chevron);
 
+        View outlookCard = root.findViewById(R.id.forecast_details_outlook_card);
+        SwitchCompat trendSwitch = root.findViewById(R.id.forecast_trend_switch);
+        trendSwitch.setChecked(FeatureControls.showsTrend(activity));
+        outlookCard.setVisibility(trendSwitch.isChecked() ? VISIBLE : GONE);
+        trendSwitch.setOnCheckedChangeListener((view, enabled) -> {
+            FeatureControls.setShowsTrend(activity, enabled);
+            outlookCard.setVisibility(enabled ? VISIBLE : GONE);
+            if (enabled) repository.refreshTrend();
+            else repository.restoreGraphProjection();
+        });
+        ((View) confidence.getParent()).setVisibility(GONE);
+        root.findViewById(R.id.forecast_details_factors_card).setVisibility(GONE);
+        root.findViewById(R.id.forecast_details_model_card).setVisibility(GONE);
+
         root.findViewById(R.id.forecast_details_close)
                 .setOnClickListener(view -> close(true));
         refresh.setOnClickListener(view -> repository.refreshNow());
@@ -201,7 +216,9 @@ final class ForecastDetailsPage {
             error.setVisibility(VISIBLE);
             error.setText(R.string.forecast_backend_error);
         }
-        if (forecast.conditionalNotice.isEmpty()
+        if (forecast.isTrendEstimate()) {
+            conditional.setText(R.string.forecast_trend_notice);
+        } else if (forecast.conditionalNotice.isEmpty()
                 || forecast.conditionalNotice.startsWith(
                         "Experimental estimate only.")) {
             conditional.setText(R.string.forecast_default_notice);
@@ -320,7 +337,8 @@ final class ForecastDetailsPage {
                     break;
                 }
             }
-            outcome.setText(activity.getString(fullyInside
+            outcome.setText(forecast.isTrendEstimate()
+                    ? "" : activity.getString(fullyInside
                             ? R.string.forecast_outcome_target
                             : R.string.forecast_outcome_range,
                     glucose(last.lowMgDl, unit),
@@ -330,7 +348,8 @@ final class ForecastDetailsPage {
                     : R.color.lifeprompt_on_surface_variant));
         }
         trajectory.setContentDescription(activity.getString(
-                R.string.forecast_chart_description, startValue, endValue,
+                forecast.isTrendEstimate() ? R.string.forecast_trend_chart
+                        : R.string.forecast_chart_description, startValue, endValue,
                 unitName, forecast.horizonMinutes));
     }
 
@@ -383,8 +402,8 @@ final class ForecastDetailsPage {
         if (!("ready".equalsIgnoreCase(state)
                 || "learning".equalsIgnoreCase(state)
                 || "cold_start".equalsIgnoreCase(state))) return false;
-        return nowMs - forecast.basedOnReadingAtMs
-                > ForecastSnapshot.MAX_GRAPH_AGE_MS;
+        return nowMs - forecast.basedOnReadingAtMs > (forecast.isTrendEstimate()
+                ? ForecastSnapshot.MAX_TREND_AGE_MS : ForecastSnapshot.MAX_GRAPH_AGE_MS);
     }
 
     private void scheduleFreshnessTick() {

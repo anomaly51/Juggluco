@@ -233,6 +233,9 @@ public class PredictiveAlertSettingsContractTest {
                 "PredictiveAlertNotifier.cancel(application, opposite)"));
         assertTrue(successfulDelivery.contains(
                 "preferences.recordAlert(direction,"));
+        assertTrue(successfulDelivery.indexOf("if (advisory) return;")
+                < successfulDelivery.indexOf("scheduleDeliveryConfirmation("));
+        assertTrue(successfulDelivery.contains("if (advisory) return;"));
         assertTrue(coordinator.contains("scheduleDeliveryConfirmation("));
         String confirmation = between(coordinator,
                 "private synchronized void confirmDelivery(",
@@ -257,7 +260,7 @@ public class PredictiveAlertSettingsContractTest {
         assertTrue(settingsChanged.contains(
                 "preferences.activeEpisodeDirection()"));
         String outsideTarget = between(coordinator,
-                "if (current < forecast.alertAssessment.targetLowMgDl",
+                "if (!advisory && (current < forecast.alertAssessment.targetLowMgDl",
                 "ForecastRiskEvaluator.Policy policy");
         assertTrue(outsideTarget.contains(
                 "preferences.setLegacyPredictionSuppression(false, false)"));
@@ -278,7 +281,7 @@ public class PredictiveAlertSettingsContractTest {
         String repository = source(Paths.get("src", "main", "java", "tk",
                 "glucodata", "ForecastRepository.java"));
         String graphProjection = between(repository,
-                "private static void publishGraphOrClear(State value)",
+                "private void publishGraphOrClear(State value)",
                 "static void clearNativeForecast()");
         assertFalse(graphProjection.contains("value.error"));
     }

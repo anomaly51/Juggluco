@@ -311,7 +311,7 @@ final class ModernGlucoseChartView extends View {
         ForecastSnapshot nextForecast = state == null || state.forecast == null
                 ? ForecastSnapshot.empty("no_data") : state.forecast;
         long now = System.currentTimeMillis();
-        if (!nextForecast.isGraphUsable(now)) {
+        if (!FeatureControls.showsTrend(getContext()) || !nextForecast.isGraphUsable(now)) {
             nextForecast = ForecastSnapshot.empty(nextForecast.status);
         }
 
@@ -445,9 +445,11 @@ final class ModernGlucoseChartView extends View {
         if (right - left < dp(120f) || bottom - top < dp(120f)) return;
         plot.set(left, top, right, bottom);
 
-        List<ForecastSnapshot.Point> future = clippedForecastPoints(
-                forecast.points, Math.max(viewport.startMs,
-                        System.currentTimeMillis()), viewport.endMs);
+        long now = System.currentTimeMillis();
+        List<ForecastSnapshot.Point> future = FeatureControls.showsTrend(getContext())
+                && forecast.isGraphUsable(now)
+                ? clippedForecastPoints(forecast.points, Math.max(viewport.startMs, now), viewport.endMs)
+                : Collections.emptyList();
         YRange yRange = computeYRange(actual, future, targetLowMgDl,
                 targetHighMgDl, viewport.startMs, viewport.endMs);
 

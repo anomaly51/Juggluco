@@ -26,6 +26,8 @@ final class PredictiveAlertNotifier {
             CriticalAlarmDiagnostics.PREDICTIVE_LOW_CHANNEL_ID;
     static final String HIGH_CHANNEL_ID =
             CriticalAlarmDiagnostics.PREDICTIVE_HIGH_CHANNEL_ID;
+    private static final String TREND_LOW_CHANNEL_ID = "glucose_trend15_low";
+    private static final String TREND_HIGH_CHANNEL_ID = "glucose_trend15_high";
     private static final int LOW_NOTIFICATION_ID = 8_201;
     private static final int HIGH_NOTIFICATION_ID = 8_202;
     private static volatile long lowPossibleActiveUntilMs;
@@ -44,6 +46,28 @@ final class PredictiveAlertNotifier {
 
     static void ensureChannels(Context context) {
         CriticalGlucoseAlarm.ensureChannels(context);
+    }
+
+    private static String trendChannel(Context context, boolean low) {
+        String id = low ? TREND_LOW_CHANNEL_ID : TREND_HIGH_CHANNEL_ID;
+        if (!supportsExpiringAlerts()) return id;
+        NotificationManager manager = context.getSystemService(NotificationManager.class);
+        if (manager != null && manager.getNotificationChannel(id) == null) {
+            NotificationChannel channel = new NotificationChannel(id,
+                    context.getString(low ? R.string.forecast_trend_low_channel
+                            : R.string.forecast_trend_high_channel),
+                    NotificationManager.IMPORTANCE_DEFAULT);
+            channel.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
+            manager.createNotificationChannel(channel);
+        }
+        return id;
+    }
+
+    static void openTrendChannelSettings(Context context, boolean low) {
+        if (!supportsExpiringAlerts()) return;
+        context.startActivity(new Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, context.getPackageName())
+                .putExtra(Settings.EXTRA_CHANNEL_ID, trendChannel(context, low)));
     }
 
     static boolean canPost(Context context) {
@@ -91,18 +115,26 @@ final class PredictiveAlertNotifier {
         if (context == null || decision == null || !decision.shouldNotify()) {
             return false;
         }
-        ensureChannels(context);
+        boolean advisory = forecast != null && forecast.isTrendEstimate();
+        if (advisory && usesCriticalDelivery(decision)) return false;
+        if (!advisory) ensureChannels(context);
         boolean low = decision.direction == ForecastRiskEvaluator.Direction.LOW;
-        String channel = low ? LOW_CHANNEL_ID : HIGH_CHANNEL_ID;
+        String channel = advisory ? trendChannel(context, low)
+                : (low ? LOW_CHANNEL_ID : HIGH_CHANNEL_ID);
         if (!channelEnabled(context, channel)) return false;
         int notificationId = low ? LOW_NOTIFICATION_ID : HIGH_NOTIFICATION_ID;
         String title = context.getString(low
                         ? R.string.predictive_alert_low_title
                         : R.string.predictive_alert_high_title,
                 decision.leadMinutes);
-        String body = notificationBody(context, decision);
+        String body = advisory ? context.getString(R.string.forecast_trend_advisory)
+                : notificationBody(context, decision);
         long postedAtMs = System.currentTimeMillis();
-        long timeoutMs = notificationTimeoutMs(decision, postedAtMs);
+        long timeoutMs = advisory
+                ? Math.min(decision.crossingAtMs,
+                        decision.anchorMs + ForecastSnapshot.MAX_TREND_AGE_MS) - postedAtMs
+                : notificationTimeoutMs(decision, postedAtMs);
+        if (timeoutMs <= 0L) return false;
 
         if (usesCriticalDelivery(decision)) {
             CriticalDisplayPayload displayPayload =

@@ -10,7 +10,7 @@ import secrets
 import time
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID, uuid4, uuid5
 
 from fastapi import (
@@ -38,6 +38,7 @@ from sqlalchemy.orm import Session
 from .config import Settings, normalize_audio_language
 from .database import Database
 from .forecast import ForecastService
+from .trend_forecast import current_trend
 from .forecast_release import register_forecast_runtime_release
 from .intake_chat import (
     ExplicitInsulinCommand,
@@ -2698,7 +2699,10 @@ def create_app(
     def current_forecast(
         request: Request,
         session: SessionDependency,
+        mode: Literal["model", "trend15"] = "model",
     ) -> ForecastCurrentResponse:
+        if mode == "trend15":
+            return current_trend(session, _now_ms())
         return request.app.state.forecast_service.current(session)
 
     @router.get("/forecast/status", response_model=ForecastStatusResponse)

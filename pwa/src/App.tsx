@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { relativeAge } from './format'
-import { profileContext } from './profile'
+import { profileContext, profileStorageKey } from './profile'
 import { readingIsStaleAt } from './freshness'
 import { useInstall } from './hooks/useInstall'
 import { usePwaUpdate } from './hooks/usePwaUpdate'
@@ -26,6 +26,8 @@ const FOCUSABLE = [
   '[tabindex]:not([tabindex="-1"])',
 ].join(',')
 
+const trendPreference = () => profileStorageKey('juggluco.trend15.enabled')
+
 export default function App() {
   const viewer = useViewer()
   const { theme, setTheme } = useTheme()
@@ -33,10 +35,26 @@ export default function App() {
   const update = usePwaUpdate()
   const [panel, setPanel] = useState<AppPanel | null>(null)
   const [range, setRange] = useState<RangeHours>(6)
+  const [trendEnabled, setTrendEnabled] = useState(() => {
+    try {
+      return localStorage.getItem(trendPreference()) === 'true'
+    } catch {
+      return false
+    }
+  })
   const panelRef = useRef<HTMLElement | null>(null)
   const panelWasOpenRef = useRef(false)
   const returnFocusRef = useRef<HTMLElement | null>(null)
   const publicViewer = viewer.accessMode === 'public'
+
+  function changeTrendEnabled(enabled: boolean) {
+    setTrendEnabled(enabled)
+    try {
+      localStorage.setItem(trendPreference(), String(enabled))
+    } catch {
+      // The toggle still applies for this session when browser storage is unavailable.
+    }
+  }
 
   const stale = viewer.snapshot ? readingIsStaleAt(viewer.snapshot, viewer.serverNowMs) : false
 
@@ -208,6 +226,7 @@ export default function App() {
           serverNowMs={viewer.serverNowMs}
           range={range}
           onRangeChange={setRange}
+          showForecast={trendEnabled && snapshot.forecast.modelVersion === 'trend-15-v1'}
         />
       </main>
 
@@ -235,6 +254,8 @@ export default function App() {
                 <SettingsView
                   theme={theme}
                   onThemeChange={setTheme}
+                  trendEnabled={trendEnabled}
+                  onTrendEnabledChange={changeTrendEnabled}
                   accessMode={viewer.accessMode}
                   sessionExpiresAt={viewer.sessionExpiresAt}
                   savedAt={viewer.savedAt}

@@ -87,7 +87,7 @@ public class GlucoseAlertSettingsPageContractTest {
     }
 
     @Test
-    public void everyDetailUsesOneTypedSoundVolumeAndFullScreenTestFlow()
+    public void actualAlarmsUseFullScreenControlsAndForecastUsesNotificationChannels()
             throws Exception {
         String page = source(Paths.get("src", "main", "java", "tk",
                 "glucodata", "GlucoseAlertSettingsPage.java"));
@@ -100,8 +100,7 @@ public class GlucoseAlertSettingsPageContractTest {
         assertTrue(page.contains("setMinimumVolumePercent("));
         assertTrue(page.contains("CriticalGlucoseAlarm.showTest(\n                        activity, kind.soundType)"));
         assertTrue(page.contains("setDirectionEnabled(low, enabled.isChecked())"));
-        assertTrue(page.contains("setLowSensitivity"));
-        assertTrue(page.contains("setHighSensitivity"));
+        assertTrue(page.contains("PredictiveAlertNotifier.openTrendChannelSettings"));
         assertTrue(page.contains("setLowCooldownMinutes"));
         assertTrue(page.contains("setHighCooldownMinutes"));
         assertTrue(page.contains("Natives.readalarmsuspension(4)"));

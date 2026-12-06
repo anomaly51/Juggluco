@@ -1011,7 +1011,7 @@ class ForecastCurrentResponse(BaseModel):
     based_on_glucose_mg_dl: float | None = Field(
         default=None, ge=20, le=600, allow_inf_nan=False
     )
-    horizon_minutes: Literal[120] = 120
+    horizon_minutes: Literal[15, 120] = 120
     model_version: str
     confidence: float = Field(ge=0, le=1)
     points: list[ForecastPoint]

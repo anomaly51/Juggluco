@@ -13,6 +13,8 @@ final class ForecastSnapshot {
     static final int MAX_HORIZON_MINUTES = 120;
     static final long MAX_GRAPH_AGE_MS = 15L * 60L * 1000L;
     static final long MAX_ALERT_AGE_MS = 10L * 60L * 1000L;
+    static final long MAX_TREND_AGE_MS = 6L * 60L * 1000L;
+    static final int TREND_HORIZON_MINUTES = 15;
 
     /** Backend-authored, calibration-aware threshold crossing evidence. */
     static final class ThresholdCrossing {
@@ -571,6 +573,15 @@ final class ForecastSnapshot {
     }
 
     boolean isGraphUsable(long nowMs) {
+        if (isTrendEstimate()) {
+            long age = nowMs - basedOnReadingAtMs;
+            return "ready".equals(status) && basedOnGlucoseMgDl != null
+                    && age >= 0L && age <= MAX_TREND_AGE_MS && points.size() == 3
+                    && points.get(0).atMs == basedOnReadingAtMs + 5 * 60_000L
+                    && points.get(1).atMs == basedOnReadingAtMs + 10 * 60_000L
+                    && points.get(2).atMs == basedOnReadingAtMs
+                            + TREND_HORIZON_MINUTES * 60_000L;
+        }
         // A cold-start baseline is still useful when fresh and accompanied by
         // its deliberately wide uncertainty band. Explicit low-confidence,
         // no-data and error states never reach the graph.
@@ -588,6 +599,11 @@ final class ForecastSnapshot {
                 && first.atMs >= basedOnReadingAtMs - 60_000L
                 && last.atMs > basedOnReadingAtMs
                 && last.atMs <= maximumEnd;
+    }
+
+    boolean isTrendEstimate() {
+        return horizonMinutes == TREND_HORIZON_MINUTES
+                && "trend-15-v1".equals(modelVersion);
     }
 
     boolean isAlertFresh(long nowMs) {

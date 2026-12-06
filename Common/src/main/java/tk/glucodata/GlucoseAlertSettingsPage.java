@@ -408,6 +408,7 @@ public final class GlucoseAlertSettingsPage {
                     }
                 }
                 PredictiveAlertCoordinator.get(activity).onSettingsChanged();
+                if (enabled) ForecastRepository.get(activity).refreshTrend();
             }
             return true;
         } catch (Throwable unavailable) {
@@ -533,7 +534,6 @@ public final class GlucoseAlertSettingsPage {
         private EditText repeat;
         private EditText lossWait;
         private ChoiceGroup horizon;
-        private ChoiceGroup sensitivity;
         private ChoiceGroup forecastRepeat;
         private ChoiceGroup volume;
         private LinearLayout soundRow;
@@ -550,19 +550,17 @@ public final class GlucoseAlertSettingsPage {
             final String repeat;
             final String lossWait;
             final Integer horizon;
-            final Integer sensitivity;
             final Integer forecastRepeat;
             final Integer volume;
 
             DetailDraft(boolean enabled, String threshold, String repeat,
-                    String lossWait, Integer horizon, Integer sensitivity,
+                    String lossWait, Integer horizon,
                     Integer forecastRepeat, Integer volume) {
                 this.enabled = enabled;
                 this.threshold = threshold;
                 this.repeat = repeat;
                 this.lossWait = lossWait;
                 this.horizon = horizon;
-                this.sensitivity = sensitivity;
                 this.forecastRepeat = forecastRepeat;
                 this.volume = volume;
             }
@@ -615,10 +613,19 @@ public final class GlucoseAlertSettingsPage {
             content.addView(ClinicalUi.card(activity, enabledRow(enabled)));
 
             if (kind.current()) addCurrentControls(content);
-            if (kind.forecast()) addForecastControls(content);
             if (kind == Kind.SIGNAL_LOSS) addSignalControls(content);
-            addSoundAndVolume(content);
-            addTest(content);
+            if (kind.forecast()) {
+                addForecastControls(content);
+                LinearLayout notificationSettings = ClinicalUi.actionRow(activity,
+                        activity.getString(R.string.predictive_alert_open_notification_settings),
+                        activity.getString(R.string.predictive_alert_open_notification_settings_hint));
+                notificationSettings.setOnClickListener(view ->
+                        PredictiveAlertNotifier.openTrendChannelSettings(activity, kind.low()));
+                content.addView(ClinicalUi.card(activity, notificationSettings));
+            } else {
+                addSoundAndVolume(content);
+                addTest(content);
+            }
             if (draft != null) applyDraft(draft);
 
             scroll = ClinicalUi.scrollScreen(activity, content);
@@ -639,7 +646,7 @@ public final class GlucoseAlertSettingsPage {
             return new DetailDraft(enabled != null && enabled.isChecked(),
                     editTextValue(threshold), editTextValue(repeat),
                     editTextValue(lossWait), selectedValue(horizon),
-                    selectedValue(sensitivity), selectedValue(forecastRepeat),
+                    selectedValue(forecastRepeat),
                     selectedValue(volume));
         }
 
@@ -648,7 +655,6 @@ public final class GlucoseAlertSettingsPage {
             setEditTextValue(repeat, draft.repeat);
             setEditTextValue(lossWait, draft.lossWait);
             selectValue(horizon, draft.horizon);
-            selectValue(sensitivity, draft.sensitivity);
             selectValue(forecastRepeat, draft.forecastRepeat);
             selectValue(volume, draft.volume);
         }
@@ -771,24 +777,6 @@ public final class GlucoseAlertSettingsPage {
             addGap(forecastRepeat.container);
             content.addView(forecastRepeat.container);
 
-            content.addView(ClinicalUi.sectionLabel(activity,
-                    activity.getString(R.string.glucose_alert_detection_section)));
-            int[] sensitivityValues = {
-                    PredictiveAlertPreferences.SENSITIVITY_EARLY,
-                    PredictiveAlertPreferences.SENSITIVITY_BALANCED,
-                    PredictiveAlertPreferences.SENSITIVITY_FEWER
-            };
-            int[] sensitivityLabels = {
-                    R.string.predictive_alert_sensitivity_early,
-                    R.string.predictive_alert_sensitivity_balanced,
-                    R.string.predictive_alert_sensitivity_fewer
-            };
-            sensitivity = choiceGroup(R.string.glucose_alert_sensitivity,
-                    R.string.predictive_alert_sensitivity_hint,
-                    sensitivityValues, sensitivityLabels,
-                    kind.low() ? snapshot.lowSensitivity
-                            : snapshot.highSensitivity);
-            content.addView(sensitivity.container);
         }
 
         private void addSignalControls(LinearLayout content) {
@@ -1291,15 +1279,10 @@ public final class GlucoseAlertSettingsPage {
             boolean low = kind.low();
             predictive.setDirectionEnabled(low, enabled.isChecked());
             Integer selectedHorizon = horizon.selected();
-            Integer selectedSensitivity = sensitivity.selected();
             Integer selectedRepeat = forecastRepeat.selected();
             if (selectedHorizon != null) {
                 if (low) predictive.setLowHorizonMinutes(selectedHorizon);
                 else predictive.setHighHorizonMinutes(selectedHorizon);
-            }
-            if (selectedSensitivity != null) {
-                if (low) predictive.setLowSensitivity(selectedSensitivity);
-                else predictive.setHighSensitivity(selectedSensitivity);
             }
             if (selectedRepeat != null) {
                 if (low) predictive.setLowCooldownMinutes(selectedRepeat);
@@ -1316,6 +1299,7 @@ public final class GlucoseAlertSettingsPage {
                 }
             }
             PredictiveAlertCoordinator.get(activity).onSettingsChanged();
+            if (enabled.isChecked()) ForecastRepository.get(activity).refreshTrend();
         }
 
         private void close(boolean popBack) {

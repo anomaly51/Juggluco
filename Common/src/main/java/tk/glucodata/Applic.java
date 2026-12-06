@@ -635,7 +635,12 @@ boolean initproc() {
         if(!isWearable) {
             // Apply the fixed target and legacy-prediction gate at cold start,
             // even when the backend is unavailable and settings are never opened.
-            new PredictiveAlertPreferences(this).snapshot();
+            PredictiveAlertPreferences predictive = new PredictiveAlertPreferences(this);
+            predictive.snapshot();
+            if (!PredictiveAlertPreferences.trendAlertsEnabled(this)) {
+                PredictiveAlertNotifier.cancelAll(this);
+                predictive.clearDeliveryState();
+            }
             }
         if(doLog) {Log.i("Applic","initproc width="+initscreenwidth);};
         libre3init.init();

@@ -26,13 +26,14 @@ final class PredictiveAlertPreferences {
     static final float TARGET_LOW_MMOL_L = 4.2f;
     static final float TARGET_HIGH_MMOL_L = 9.0f;
 
-    static final int[] HORIZON_OPTIONS_MINUTES = {15, 20, 30, 45, 60};
+    static final int[] HORIZON_OPTIONS_MINUTES = {15};
     static final int[] COOLDOWN_OPTIONS_MINUTES = {15, 30, 60, 120};
 
     static final String PREFS_NAME = "predictive_alerts_v1";
-    private static final String KEY_ENABLED = "enabled";
-    private static final String KEY_LOW_ENABLED = "low_enabled";
-    private static final String KEY_HIGH_ENABLED = "high_enabled";
+    // The new advisory requires a fresh choice even on an upgraded phone.
+    private static final String KEY_ENABLED = "trend15_alerts_enabled";
+    private static final String KEY_LOW_ENABLED = "trend15_low_enabled";
+    private static final String KEY_HIGH_ENABLED = "trend15_high_enabled";
     private static final String KEY_LOW_HORIZON = "low_horizon_minutes";
     private static final String KEY_HIGH_HORIZON = "high_horizon_minutes";
     private static final String KEY_SENSITIVITY = "sensitivity";
@@ -53,8 +54,8 @@ final class PredictiveAlertPreferences {
     private static final String KEY_TARGET_MIGRATED =
             "target_4_2_9_0_migrated_v2";
 
-    private static final int DEFAULT_LOW_HORIZON_MINUTES = 20;
-    private static final int DEFAULT_HIGH_HORIZON_MINUTES = 30;
+    private static final int DEFAULT_LOW_HORIZON_MINUTES = 15;
+    private static final int DEFAULT_HIGH_HORIZON_MINUTES = 15;
     private static final int DEFAULT_COOLDOWN_MINUTES = 60;
 
     private final SharedPreferences preferences;
@@ -352,6 +353,12 @@ final class PredictiveAlertPreferences {
             return false;
         }
         return enabled;
+    }
+
+    static boolean trendAlertsEnabled(Context context) {
+        return PredictiveAlertNotifier.supportsExpiringAlerts()
+                && context.getApplicationContext().getSharedPreferences(
+                        PREFS_NAME, Context.MODE_PRIVATE).getBoolean(KEY_ENABLED, false);
     }
 
     /** Copies the former shared policy into both direction-specific slots. */

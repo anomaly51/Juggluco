@@ -110,6 +110,14 @@
                 android:layout_height="wrap_content"
                 android:orientation="vertical">
 
+                <androidx.appcompat.widget.SwitchCompat
+                    android:id="@+id/forecast_trend_switch"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="@dimen/lifeprompt_space_md"
+                    android:minHeight="48dp"
+                    android:text="@string/forecast_trend_toggle" />
+
                 <LinearLayout
                     android:id="@+id/forecast_details_outlook_card"
                     android:layout_width="match_parent"

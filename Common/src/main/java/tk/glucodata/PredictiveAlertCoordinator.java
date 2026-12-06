@@ -49,18 +49,23 @@ final class PredictiveAlertCoordinator {
     synchronized void onForecast(ForecastSnapshot forecast, long nowMs) {
         lastForecast = forecast;
         PredictiveAlertPreferences.Snapshot settings = preferences.snapshot();
+        boolean advisory = forecast != null && forecast.isTrendEstimate();
         LegacySuppression replacement = updateLegacySuppression(settings,
                 forecast, nowMs);
-        if (!replacement.anyReplacementOperational()) {
+        if (advisory && (!settings.enabled || localCalibrationActive())) {
+            clearEpisodeAndNotifications();
+            return;
+        }
+        if (!advisory && !replacement.anyReplacementOperational()) {
             // Model/backend/readiness state is not evidence that a previously
             // delivered risk resolved. Native early warnings fail open above,
             // while an acknowledged/snoozed shared alarm session keeps owning
             // its own lifecycle.
             return;
         }
-        float current = forecast.basedOnGlucoseMgDl;
-        if (current < forecast.alertAssessment.targetLowMgDl
-                || current > forecast.alertAssessment.targetHighMgDl) {
+        Float current = forecast.basedOnGlucoseMgDl;
+        if (!advisory && (current < forecast.alertAssessment.targetLowMgDl
+                || current > forecast.alertAssessment.targetHighMgDl)) {
             // Crossing the predictive target is not the same as the native
             // actual-low/high threshold firing. Keep any delivered prediction
             // alive until explicit user action, safe resolution, or the shared
@@ -70,13 +75,14 @@ final class PredictiveAlertCoordinator {
         }
 
         ForecastRiskEvaluator.Policy policy = new ForecastRiskEvaluator.Policy(
-                true, replacement.low, replacement.high,
+                true, advisory ? settings.lowEnabled : replacement.low,
+                advisory ? settings.highEnabled : replacement.high,
                 settings.lowHorizonMinutes, settings.highHorizonMinutes,
                 settings.lowSensitivity, settings.highSensitivity);
         ForecastRiskEvaluator.Decision decision = ForecastRiskEvaluator.evaluate(
                 forecast, policy, nowMs);
         if (!decision.shouldNotify()) {
-            if (canResolveEpisode(forecast, nowMs)) {
+            if (advisory || canResolveEpisode(forecast, nowMs)) {
                 clearEpisodeAndNotifications();
             }
             return;
@@ -121,6 +127,8 @@ final class PredictiveAlertCoordinator {
             PredictiveAlertNotifier.cancel(application, opposite);
             preferences.recordAlert(direction, nowMs, decision.anchorMs,
                     decision.evidence);
+            // Trend advisories never own or silence a native warning.
+            if (advisory) return;
             long notificationExpiresAtMs = PredictiveAlertNotifier.activeUntilMs(
                     decision.direction);
             long forecastExpiresAtMs = decision.anchorMs
@@ -155,6 +163,9 @@ final class PredictiveAlertCoordinator {
     }
 
     synchronized void onForecastUnavailable() {
+        if (lastForecast != null && lastForecast.isTrendEstimate()) {
+            clearEpisodeAndNotifications();
+        }
         lastForecast = null;
         clearRuntimeDeliveryProof();
         // Transport/model unavailability fails open for the native legacy

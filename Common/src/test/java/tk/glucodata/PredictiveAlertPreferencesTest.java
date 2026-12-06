@@ -34,8 +34,8 @@ public class PredictiveAlertPreferencesTest {
         assertFalse(snapshot.enabled);
         assertTrue(snapshot.lowEnabled);
         assertTrue(snapshot.highEnabled);
-        assertEquals(20, snapshot.lowHorizonMinutes);
-        assertEquals(30, snapshot.highHorizonMinutes);
+        assertEquals(15, snapshot.lowHorizonMinutes);
+        assertEquals(15, snapshot.highHorizonMinutes);
         assertEquals(PredictiveAlertPreferences.SENSITIVITY_BALANCED,
                 snapshot.sensitivity);
         assertEquals(60, snapshot.cooldownMinutes);
@@ -79,7 +79,7 @@ public class PredictiveAlertPreferencesTest {
         assertTrue(selected.enabled);
         assertFalse(selected.lowEnabled);
         assertFalse(selected.highEnabled);
-        assertEquals(45, selected.lowHorizonMinutes);
+        assertEquals(15, selected.lowHorizonMinutes);
         assertEquals(15, selected.highHorizonMinutes);
         assertEquals(PredictiveAlertPreferences.SENSITIVITY_EARLY,
                 selected.sensitivity);
@@ -90,8 +90,8 @@ public class PredictiveAlertPreferencesTest {
         preferences.setSensitivity(99);
         preferences.setCooldownMinutes(1);
         PredictiveAlertPreferences.Snapshot clamped = preferences.snapshot();
-        assertEquals(20, clamped.lowHorizonMinutes);
-        assertEquals(30, clamped.highHorizonMinutes);
+        assertEquals(15, clamped.lowHorizonMinutes);
+        assertEquals(15, clamped.highHorizonMinutes);
         assertEquals(PredictiveAlertPreferences.SENSITIVITY_BALANCED,
                 clamped.sensitivity);
         assertEquals(60, clamped.cooldownMinutes);
@@ -182,17 +182,22 @@ public class PredictiveAlertPreferencesTest {
     public void firstDirectionEnableDoesNotOptInLegacyDefaultDirection() {
         context.getSharedPreferences(PredictiveAlertPreferences.PREFS_NAME,
                 Context.MODE_PRIVATE).edit()
-                .putBoolean("enabled", false)
+                .putBoolean("enabled", true)
+                .putBoolean("low_enabled", true)
+                .putBoolean("high_enabled", true)
                 .commit();
         PredictiveAlertPreferences preferences =
                 new PredictiveAlertPreferences(context);
 
+        assertFalse(preferences.snapshot().enabled);
+        assertFalse(PredictiveAlertPreferences.trendAlertsEnabled(context));
         preferences.setDirectionEnabled(false, true);
 
         PredictiveAlertPreferences.Snapshot highOnly = preferences.snapshot();
         assertTrue(highOnly.enabled);
         assertFalse(highOnly.lowEnabled);
         assertTrue(highOnly.highEnabled);
+        assertTrue(new PredictiveAlertPreferences(context).snapshot().enabled);
     }
 
     @Test

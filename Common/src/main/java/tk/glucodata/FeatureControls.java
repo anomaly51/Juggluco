@@ -9,6 +9,7 @@ import android.widget.LinearLayout;
 public final class FeatureControls {
     private FeatureControls() {}
     static final String ADD_ENABLED = "add_button_enabled";
+    private static final String TREND_ENABLED = "trend15_enabled";
 
     static SharedPreferences preferences(Context context) {
         return context.getApplicationContext().getSharedPreferences("feature_controls", Context.MODE_PRIVATE);
@@ -21,6 +22,14 @@ public final class FeatureControls {
 
     static void setAddEnabled(Context context, boolean enabled) {
         preferences(context).edit().putBoolean(ADD_ENABLED, enabled).apply();
+    }
+
+    static boolean showsTrend(Context context) {
+        return preferences(context).getBoolean(TREND_ENABLED, false);
+    }
+
+    static void setShowsTrend(Context context, boolean enabled) {
+        preferences(context).edit().putBoolean(TREND_ENABLED, enabled).apply();
     }
 
     public static LinearLayout addButtonSetting(Context context, Runnable changed) {

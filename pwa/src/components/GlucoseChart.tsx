@@ -20,6 +20,7 @@ interface ChartProps {
   serverNowMs?: number
   range: RangeHours
   onRangeChange: (range: RangeHours) => void
+  showForecast?: boolean
 }
 
 interface InspectablePoint {
@@ -161,7 +162,7 @@ function inspectionText(point: InspectablePoint): string {
   return `Измерение в ${time(point.atMs)}: ${mmol(point.valueMgDl!)} ммоль/л.${zone}`
 }
 
-export function GlucoseChart({ snapshot, savedAt, serverNowMs, range, onRangeChange }: ChartProps) {
+export function GlucoseChart({ snapshot, savedAt, serverNowMs, range, onRangeChange, showForecast = true }: ChartProps) {
   const titleId = useId()
   const descriptionId = useId()
   const helpId = useId()
@@ -208,8 +209,8 @@ export function GlucoseChart({ snapshot, savedAt, serverNowMs, range, onRangeCha
     [snapshot.glucoseHistory, start, now],
   )
   const forecastPresentation = useMemo(
-    () => forecastPresentationAt(snapshot, now),
-    [snapshot, now],
+    () => forecastPresentationAt(snapshot, now, showForecast),
+    [snapshot, now, showForecast],
   )
   const forecast = forecastPresentation.kind === 'ready' ? forecastPresentation.points : []
   const visibleInsulin = useMemo(

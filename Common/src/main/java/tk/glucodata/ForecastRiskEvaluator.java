@@ -101,6 +101,9 @@ final class ForecastRiskEvaluator {
         if (!"ready".equalsIgnoreCase(forecast.status)) {
             return Decision.none("model_not_ready");
         }
+        if (forecast.isTrendEstimate()) {
+            return evaluateTrend(forecast, policy, nowMs);
+        }
         ForecastSnapshot.AlertAssessment assessment =
                 forecast.alertAssessment;
         if (assessment == null || !assessment.deliveryEligible
@@ -145,6 +148,38 @@ final class ForecastRiskEvaluator {
                 remainingLeadMinutes(selected, nowMs), current,
                 selected.predictedMedianMgDl, selected.intervalEdgeMgDl,
                 target, "");
+    }
+
+    private static Decision evaluateTrend(ForecastSnapshot forecast,
+            Policy policy, long nowMs) {
+        ForecastSnapshot.AlertAssessment assessment = forecast.alertAssessment;
+        float current = forecast.basedOnGlucoseMgDl;
+        if (!"shadow".equals(assessment.monitoringStatus)
+                || assessment.deliveryEligible
+                || !assessment.suppressedReasons.contains("trend_advisory_only")
+                || current < assessment.targetLowMgDl
+                || current > assessment.targetHighMgDl) {
+            return Decision.none("trend_not_available");
+        }
+        int horizon = ForecastSnapshot.TREND_HORIZON_MINUTES;
+        ForecastSnapshot.ThresholdCrossing low = policy.lowEnabled
+                ? valid(assessment.lowPossible, Direction.LOW, "possible",
+                        horizon, forecast.basedOnReadingAtMs, nowMs) : null;
+        ForecastSnapshot.ThresholdCrossing high = policy.highEnabled
+                ? valid(assessment.highPossible, Direction.HIGH, "possible",
+                        horizon, forecast.basedOnReadingAtMs, nowMs) : null;
+        boolean useLow = prefer(low, high);
+        ForecastSnapshot.ThresholdCrossing crossing = useLow ? low : high;
+        float target = useLow ? assessment.targetLowMgDl : assessment.targetHighMgDl;
+        if (crossing == null || crossing.leadMinutes > horizon
+                || (useLow ? crossing.predictedMedianMgDl >= target
+                           : crossing.predictedMedianMgDl <= target)) {
+            return Decision.none("no_trend_crossing");
+        }
+        return new Decision(useLow ? Direction.LOW : Direction.HIGH,
+                "possible", forecast.basedOnReadingAtMs, crossing.crossingAtMs,
+                remainingLeadMinutes(crossing, nowMs), current,
+                crossing.predictedMedianMgDl, crossing.intervalEdgeMgDl, target, "");
     }
 
     private static ForecastSnapshot.ThresholdCrossing accepted(

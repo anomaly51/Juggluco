@@ -41,6 +41,7 @@ function publicViewerState(): ReturnType<typeof useViewer> {
 
 describe('App public viewer', () => {
   beforeEach(() => {
+    localStorage.clear()
     vi.mocked(useTheme).mockReturnValue({ theme: 'system', setTheme: vi.fn() })
     vi.mocked(useInstall).mockReturnValue({
       installed: true,
@@ -94,6 +95,27 @@ describe('App public viewer', () => {
 
     expect(screen.getByRole('dialog', { name: 'События' })).toBeInTheDocument()
     expect(screen.getByText('NovoRapid')).toBeInTheDocument()
+  })
+
+  it('keeps the new forecast hidden until the viewer opts in', async () => {
+    const user = userEvent.setup()
+    const state = publicViewerState()
+    const snapshot = state.snapshot!
+    vi.mocked(useViewer).mockReturnValue({
+      ...state,
+      snapshot: {
+        ...snapshot,
+        forecast: { ...snapshot.forecast, modelVersion: 'trend-15-v1', horizonMinutes: 15 },
+      },
+    })
+    render(<App />)
+    expect(screen.queryByText('Тренд на 15 мин')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Настройки' }))
+    const toggle = screen.getByRole('checkbox', { name: 'Показывать тренд на 15 минут' })
+    expect(toggle).not.toBeChecked()
+    await user.click(toggle)
+    await user.click(screen.getByRole('button', { name: 'Закрыть' }))
+    expect(screen.getByText('Тренд на 15 мин')).toBeInTheDocument()
   })
 
   it('keeps cached private content behind the splash until access mode is known', () => {

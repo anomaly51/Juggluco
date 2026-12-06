@@ -7,6 +7,7 @@ import android.os.Looper;
 import android.os.PowerManager;
 import android.os.SystemClock;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -24,7 +25,7 @@ import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Synchronizes local CGM history with the configured backend and projects the
- * latest valid 120-minute forecast into the native graph.
+ * latest valid 15-minute trend into the native graph.
  */
 final class ForecastRepository {
     private static final String PREFS = "forecast_sync";
@@ -184,9 +185,15 @@ final class ForecastRepository {
 
     private volatile State state = new State(ForecastSnapshot.empty("no_data"),
             ForecastModelStatus.empty(), false, "", 0L);
+    private volatile boolean previewProjection;
+    private final Runnable expireTrendProjection = () -> {
+        if (!previewProjection) {
+            publishGraphOrClear(state);
+            for (Listener listener : listeners) listener.onForecastStateChanged(state);
+        }
+    };
     private volatile long configurationGeneration;
     private volatile boolean foreground;
-    private volatile boolean previewProjection;
     private long lastPassRequestedMs;
 
     private ForecastRepository(Context context) {
@@ -509,6 +516,10 @@ final class ForecastRepository {
         refresh(true, true);
     }
 
+    void refreshTrend() {
+        refresh(false, true);
+    }
+
     /** Confirmed backend intakes must affect the current prediction immediately. */
     void refreshAfterConfirmedIntake() {
         if (foreground) refresh(false, true);
@@ -568,7 +579,7 @@ final class ForecastRepository {
 
     /** Forecast reads are never allowed to hold up ACK or the next live POST. */
     private void scheduleLiveForecastFetch(LiveUpload uploaded) {
-        if (uploaded == null) return;
+        if (uploaded == null || !trendRequested()) return;
         try {
             liveForecastExecutor.execute(() -> {
                 if (uploaded.generation != configurationGeneration) return;
@@ -840,8 +851,15 @@ final class ForecastRepository {
 
     private void fetchAndPublish(ForecastApiClient api, long generation,
             long refreshOperationId) throws Exception {
+        if (!trendRequested()) {
+            publishRefreshComplete(generation, refreshOperationId);
+            return;
+        }
         long currentRequestId = currentRequestSequence.incrementAndGet();
         ForecastSnapshot forecast = api.currentForecast();
+        if (!forecast.isTrendEstimate()) {
+            throw new IOException("Server does not support the 15-minute trend");
+        }
         // Delivery does not depend on the slower diagnostics endpoint. Post a
         // valid, checksum-gated assessment as soon as /current returns.
         AcceptedForecast accepted = acceptForecast(generation,
@@ -1191,16 +1209,29 @@ final class ForecastRepository {
     void restoreGraphProjection() {
         previewProjection = false;
         publishGraphOrClear(state);
+        for (Listener listener : listeners) listener.onForecastStateChanged(state);
     }
 
-    private static void publishGraphOrClear(State value) {
+    private boolean trendRequested() {
+        return FeatureControls.showsTrend(application)
+                || PredictiveAlertPreferences.trendAlertsEnabled(application);
+    }
+
+    private void publishGraphOrClear(State value) {
         ForecastSnapshot forecast = value.forecast;
+        main.removeCallbacks(expireTrendProjection);
         // A transport error is diagnostic, not an authoritative revocation of
         // a still-fresh accepted forecast. no_data/stale/rollback paths replace
         // the snapshot itself and therefore still clear here.
-        if (!forecast.isGraphUsable(System.currentTimeMillis())) {
+        if (!FeatureControls.showsTrend(application)
+                || !forecast.isGraphUsable(System.currentTimeMillis())) {
             clearNativeForecast();
             return;
+        }
+        if (forecast.isTrendEstimate()) {
+            long expiresIn = forecast.basedOnReadingAtMs + ForecastSnapshot.MAX_TREND_AGE_MS
+                    - System.currentTimeMillis() + 1L;
+            main.postDelayed(expireTrendProjection, Math.max(1L, expiresIn));
         }
         int pointCount = forecast.points.size();
         long[] times = new long[pointCount];

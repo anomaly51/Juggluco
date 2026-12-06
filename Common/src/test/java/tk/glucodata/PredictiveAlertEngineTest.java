@@ -29,6 +29,39 @@ import java.util.List;
 @Config(sdk = 35, application = Application.class)
 public class PredictiveAlertEngineTest {
     @Test
+    public void trendIsOptInExpiresAndCannotReplaceNativeAlerts() {
+        long now = 1_800_000_000_000L;
+        ForecastSnapshot.ThresholdCrossing low = crossing("low", "possible",
+                now + 15 * 60_000L, 15, 70f, 70f);
+        List<ForecastSnapshot.Point> points = new ArrayList<>();
+        for (int step = 5; step <= 15; step += 5) {
+            float value = 100f - 2f * step;
+            points.add(new ForecastSnapshot.Point(now + step * 60_000L, value, value, value));
+        }
+        ForecastSnapshot trend = new ForecastSnapshot("ready", now, now, 100f,
+                15, "trend-15-v1", 0f, points, Collections.emptyList(), "",
+                new ForecastSnapshot.AlertAssessment("shadow", false, 75.6f,
+                        162f, 4.2f, 9f, Collections.singletonList("trend_advisory_only"),
+                        low, null));
+        ForecastRiskEvaluator.Policy enabled = policy(
+                ForecastRiskEvaluator.SENSITIVITY_BALANCED, 15, 15);
+        ForecastRiskEvaluator.Decision decision =
+                ForecastRiskEvaluator.evaluate(trend, enabled, now);
+        assertEquals(ForecastRiskEvaluator.Direction.LOW, decision.direction);
+        assertEquals(15, decision.leadMinutes);
+        assertFalse(PredictiveAlertNotifier.usesCriticalDelivery(decision));
+        assertFalse(ForecastRiskEvaluator.evaluate(trend, new ForecastRiskEvaluator.Policy(
+                false, true, true, 15, 15, ForecastRiskEvaluator.SENSITIVITY_BALANCED),
+                now).shouldNotify());
+        assertFalse(ForecastRiskEvaluator.evaluate(trend, enabled,
+                now + ForecastSnapshot.MAX_TREND_AGE_MS + 1L).shouldNotify());
+        assertFalse(PredictiveAlertCoordinator.legacySuppressionFor(
+                new PredictiveAlertPreferences.Snapshot(true, true, true, 15, 15,
+                        ForecastRiskEvaluator.SENSITIVITY_BALANCED, 60),
+                trend, now, false, true, true).anyReplacementOperational());
+    }
+
+    @Test
     public void likelyLowWithinHorizonProducesDecision() {
         long now = 1_800_000_000_000L;
         ForecastSnapshot forecast = forecast(now, 110f, true,

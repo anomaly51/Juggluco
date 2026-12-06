@@ -33,7 +33,8 @@ export function forecastIsCurrentAt(snapshot: ViewerSnapshot, serverNowMs: numbe
   const finalPoint = snapshot.forecast.points.at(-1)?.atMs
   if (anchor == null || finalPoint == null) return false
   const anchorAge = serverNowMs - anchor
-  return anchorAge >= 0 && anchorAge <= STALE_MS && finalPoint >= anchor && serverNowMs <= finalPoint
+  const maxAge = snapshot.forecast.modelVersion === 'trend-15-v1' ? 6 * 60_000 : STALE_MS
+  return anchorAge >= 0 && anchorAge <= maxAge && finalPoint >= anchor && serverNowMs <= finalPoint
 }
 
 export function forecastIsCurrent(snapshot: ViewerSnapshot, savedAt: number | null, clientNow = Date.now()): boolean {
