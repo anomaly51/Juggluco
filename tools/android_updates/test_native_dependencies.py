@@ -31,6 +31,14 @@ class NativeDependenciesTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             native.restore(self.apk, self.root)
 
+    def test_previous_release_is_an_explicit_separately_pinned_source(self):
+        with patch.object(native, "DEPENDENCIES", self.pins), patch.object(native,
+                "PREVIOUS_RELEASE_APK_SHA256", hashlib.sha256(self.apk.read_bytes()).hexdigest()):
+            with self.assertRaises(ValueError):
+                native.restore(self.apk, self.root)
+            native.restore(self.apk, self.root, previous_release=True)
+            self.assertEqual((self.root / self.pins["libtest.so"]["destination"]).read_bytes(), self.data)
+
     def test_rejects_missing_and_modified_libraries(self):
         with patch.object(native, "DEPENDENCIES", self.pins):
             for contents in ({}, {"lib/arm64-v8a/libtest.so": b"modified"}):

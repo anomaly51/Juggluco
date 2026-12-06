@@ -6,6 +6,7 @@ import zipfile
 from pathlib import Path
 
 UPSTREAM_APK_SHA256 = "81b18a3ed48daaa2f6ef6af0a1f06c9eb78d33515bec64d5b43eefc66aa96348"
+PREVIOUS_RELEASE_APK_SHA256 = "c7cafb0d7350ece8aea4b7a98f08f211f0f579a16803237d8b1e85267c08cecc"
 DEPENDENCIES = json.loads(Path(__file__).with_suffix(".json").read_text(encoding="utf-8"))
 
 
@@ -23,10 +24,11 @@ def verified_libraries(apk: Path) -> dict[str, bytes]:
     return result
 
 
-def restore(apk: Path, root: Path) -> None:
+def restore(apk: Path, root: Path, *, previous_release: bool = False) -> None:
+    expected = PREVIOUS_RELEASE_APK_SHA256 if previous_release else UPSTREAM_APK_SHA256
     with apk.open("rb") as stream:
-        if hashlib.file_digest(stream, "sha256").hexdigest() != UPSTREAM_APK_SHA256:
-            raise ValueError("The upstream APK does not match the pinned 10.9.8 release")
+        if hashlib.file_digest(stream, "sha256").hexdigest() != expected:
+            raise ValueError("The source APK does not match the pinned release")
     libraries = verified_libraries(apk)  # Validate everything before writing anything.
     root = root.resolve()
     targets = {}
@@ -45,5 +47,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--apk", type=Path, required=True)
     parser.add_argument("--root", type=Path, default=Path.cwd())
+    parser.add_argument("--previous-release", action="store_true")
     args = parser.parse_args()
-    restore(args.apk, args.root)
+    restore(args.apk, args.root, previous_release=args.previous_release)

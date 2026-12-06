@@ -71,11 +71,18 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          curl --fail --location --retry 3 --max-time 300 \
+          apk="$RUNNER_TEMP/juggluco-native-source.apk"
+          if curl --fail --location --connect-timeout 8 --max-time 35 \
             'https://sourceforge.net/projects/juggluco/files/Juggluco-10.9.8.apk/download' \
-            --output "$RUNNER_TEMP/juggluco-upstream-10.9.8.apk"
-          python tools/android_updates/native_dependencies.py \
-            --apk "$RUNNER_TEMP/juggluco-upstream-10.9.8.apk"
+            --output "$apk" && python tools/android_updates/native_dependencies.py --apk "$apk"; then
+            exit 0
+          fi
+          # Use the immutable previous signed release as a second source of the
+          # same binaries. Both the entire APK and each library are hash-pinned.
+          curl --fail --location --connect-timeout 8 --max-time 60 --retry 2 \
+            'https://github.com/anomaly51/Juggluco/releases/download/android-v914/juggluco-arm64-v8a.apk' \
+            --output "$apk"
+          python tools/android_updates/native_dependencies.py --apk "$apk" --previous-release
       - name: Test and build the phone variant
         env:
           RELEASE_TAG: ${{ github.ref_name }}
