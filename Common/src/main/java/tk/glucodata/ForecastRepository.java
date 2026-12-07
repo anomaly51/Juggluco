@@ -520,6 +520,11 @@ final class ForecastRepository {
         refresh(false, true);
     }
 
+    void onTrendVisibilityChanged() {
+        restoreGraphProjection();
+        if (trendRequested()) refreshTrend();
+    }
+
     /** Confirmed backend intakes must affect the current prediction immediately. */
     void refreshAfterConfirmedIntake() {
         if (foreground) refresh(false, true);
@@ -692,7 +697,7 @@ final class ForecastRepository {
                     successVersionAtStart, error);
             return;
         }
-        executor.execute(() -> {
+        (backfill ? executor : liveForecastExecutor).execute(() -> {
             if (generation != configurationGeneration) return;
             publishLoading(generation, operationId);
             try {
@@ -860,28 +865,16 @@ final class ForecastRepository {
         if (!forecast.isTrendEstimate()) {
             throw new IOException("Server does not support the 15-minute trend");
         }
-        // Delivery does not depend on the slower diagnostics endpoint. Post a
-        // valid, checksum-gated assessment as soon as /current returns.
+        // The short trend is complete on its own. Legacy model diagnostics
+        // used for history sync must not delay publishing the chart.
         AcceptedForecast accepted = acceptForecast(generation,
                 currentRequestId, forecast);
         if (accepted == null) {
             publishRefreshComplete(generation, refreshOperationId);
             return;
         }
-        ForecastModelStatus model;
-        try {
-            model = api.forecastStatus();
-        } catch (Exception statusError) {
-            // Current forecast is the complete, checksum-gated delivery
-            // contract. A secondary diagnostics failure must not discard a
-            // valid time-critical assessment.
-            model = state.model;
-            if (Log.doLog) Log.e("ForecastRepository",
-                    "forecast status unavailable: "
-                            + statusError.getClass().getSimpleName());
-        }
         publishForecast(generation, accepted.publicationId,
-                new State(accepted.forecast, model, false, "",
+                new State(accepted.forecast, state.model, false, "",
                 System.currentTimeMillis()));
     }
 
@@ -1233,13 +1226,14 @@ final class ForecastRepository {
                     - System.currentTimeMillis() + 1L;
             main.postDelayed(expireTrendProjection, Math.max(1L, expiresIn));
         }
-        int pointCount = forecast.points.size();
+        List<ForecastSnapshot.Point> graphPoints = forecast.graphPoints();
+        int pointCount = graphPoints.size();
         long[] times = new long[pointCount];
         float[] median = new float[pointCount];
         float[] low = new float[pointCount];
         float[] high = new float[pointCount];
         for (int index = 0; index < pointCount; index++) {
-            ForecastSnapshot.Point point = forecast.points.get(index);
+            ForecastSnapshot.Point point = graphPoints.get(index);
             times[index] = point.atMs;
             median[index] = point.medianMgDl;
             low[index] = point.lowMgDl;

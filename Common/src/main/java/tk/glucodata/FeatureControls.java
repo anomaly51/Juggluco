@@ -25,11 +25,29 @@ public final class FeatureControls {
     }
 
     static boolean showsTrend(Context context) {
-        return preferences(context).getBoolean(TREND_ENABLED, false);
+        SharedPreferences settings = preferences(context);
+        if (settings.contains(TREND_ENABLED)) {
+            return settings.getBoolean(TREND_ENABLED, false);
+        }
+        // An explicit alert opt-in also makes its trend visible until the
+        // user chooses a separate visibility setting for the chart.
+        return PredictiveAlertPreferences.trendAlertsEnabled(context);
     }
 
     static void setShowsTrend(Context context, boolean enabled) {
         preferences(context).edit().putBoolean(TREND_ENABLED, enabled).apply();
+    }
+
+    static LinearLayout trendSetting(Context context, Runnable changed) {
+        CheckDirectionBox source = new CheckDirectionBox(context);
+        source.setText(R.string.forecast_trend_toggle);
+        source.setChecked(showsTrend(context));
+        source.setOnCheckedChangeListener((button, enabled) -> {
+            setShowsTrend(context, enabled);
+            changed.run();
+        });
+        return ClinicalUi.toggleRow(context, source,
+                context.getString(R.string.forecast_trend_toggle_hint));
     }
 
     public static LinearLayout addButtonSetting(Context context, Runnable changed) {

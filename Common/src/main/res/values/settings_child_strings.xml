@@ -274,7 +274,7 @@
     <string name="settings_category_basics">Essentials</string>
     <string name="settings_forecast_section">Forecast</string>
     <string name="settings_forecast_title">Glucose forecast</string>
-    <string name="settings_forecast_summary">Trajectory, factors and accuracy</string>
+    <string name="settings_forecast_summary">Show the 15-minute trend</string>
     <string name="settings_category_alert_rules">Alert rules</string>
     <string name="settings_category_services">Services</string>
     <string name="settings_category_history">Data tools</string>
@@ -324,8 +324,8 @@
 
     <string name="glucose_alert_current_low_intro">A forced full-screen alert starts when the current glucose falls below your threshold.</string>
     <string name="glucose_alert_current_high_intro">A forced full-screen alert starts when the current glucose rises above your threshold.</string>
-    <string name="glucose_alert_forecast_low_intro">Get an early full-screen warning when the forecast may fall below the fixed target of 4.2 mmol/L.</string>
-    <string name="glucose_alert_forecast_high_intro">Get an early full-screen warning when the forecast may rise above the fixed target of 9.0 mmol/L.</string>
+    <string name="glucose_alert_forecast_low_intro">Get a notification when the 15-minute trend suggests a possible drop below 4.2 mmol/L.</string>
+    <string name="glucose_alert_forecast_high_intro">Get a notification when the 15-minute trend suggests a possible rise above 9.0 mmol/L.</string>
     <string name="glucose_alert_signal_loss_intro">Get a forced full-screen warning when fresh sensor readings stop arriving.</string>
     <string name="glucose_alert_status_section">Status</string>
     <string name="glucose_alert_enabled">Enabled</string>

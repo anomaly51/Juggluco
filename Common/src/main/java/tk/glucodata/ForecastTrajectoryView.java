@@ -34,6 +34,7 @@ public final class ForecastTrajectoryView extends View {
     private final Path ribbon = new Path();
     private final Path median = new Path();
     private List<ForecastSnapshot.Point> points = Collections.emptyList();
+    private boolean anchoredTrend;
     private int displayUnit;
 
     public ForecastTrajectoryView(Context context) {
@@ -48,7 +49,8 @@ public final class ForecastTrajectoryView extends View {
     }
 
     void setForecast(ForecastSnapshot forecast, int unit) {
-        points = forecast == null ? Collections.emptyList() : forecast.points;
+        points = forecast == null ? Collections.emptyList() : forecast.graphPoints();
+        anchoredTrend = forecast != null && forecast.isTrendEstimate();
         displayUnit = unit;
         invalidate();
     }
@@ -168,7 +170,8 @@ public final class ForecastTrajectoryView extends View {
                 android.graphics.Typeface.NORMAL));
         paint.setTextSize(ClinicalUi.dp(getContext(), 11));
         paint.setColor(secondary);
-        canvas.drawText(getContext().getString(R.string.forecast_chart_now),
+        canvas.drawText(getContext().getString(anchoredTrend
+                        ? R.string.forecast_chart_reading : R.string.forecast_chart_now),
                 left, getHeight() - ClinicalUi.dp(getContext(), 8), paint);
         int minutes = Math.max(1, Math.round(duration / 60_000f));
         String endLabel = getContext().getString(

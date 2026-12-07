@@ -205,6 +205,8 @@ public final class GlucoseAlertSettingsPage {
         signalAlertCard.removeAllViews();
         addAlertRow(currentAlertCard, Kind.CURRENT_LOW, false);
         addAlertRow(currentAlertCard, Kind.CURRENT_HIGH, true);
+        forecastAlertCard.addView(FeatureControls.trendSetting(activity,
+                () -> ForecastRepository.get(activity).onTrendVisibilityChanged()));
         addAlertRow(forecastAlertCard, Kind.FORECAST_LOW, false);
         addAlertRow(forecastAlertCard, Kind.FORECAST_HIGH, true);
         addAlertRow(signalAlertCard, Kind.SIGNAL_LOSS, false);
@@ -408,7 +410,7 @@ public final class GlucoseAlertSettingsPage {
                     }
                 }
                 PredictiveAlertCoordinator.get(activity).onSettingsChanged();
-                if (enabled) ForecastRepository.get(activity).refreshTrend();
+                ForecastRepository.get(activity).onTrendVisibilityChanged();
             }
             return true;
         } catch (Throwable unavailable) {
@@ -1299,7 +1301,7 @@ public final class GlucoseAlertSettingsPage {
                 }
             }
             PredictiveAlertCoordinator.get(activity).onSettingsChanged();
-            if (enabled.isChecked()) ForecastRepository.get(activity).refreshTrend();
+            ForecastRepository.get(activity).onTrendVisibilityChanged();
         }
 
         private void close(boolean popBack) {

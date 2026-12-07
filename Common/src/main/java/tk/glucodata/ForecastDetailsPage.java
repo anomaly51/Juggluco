@@ -87,7 +87,7 @@ final class ForecastDetailsPage {
     private void show() {
         inflatePage(true,0);
         repository.addListener(listener);
-        repository.refreshNow();
+        repository.refreshTrend();
     }
 
     private void inflatePage(boolean registerBack,int restoredScrollY) {
@@ -129,8 +129,7 @@ final class ForecastDetailsPage {
         trendSwitch.setOnCheckedChangeListener((view, enabled) -> {
             FeatureControls.setShowsTrend(activity, enabled);
             outlookCard.setVisibility(enabled ? VISIBLE : GONE);
-            if (enabled) repository.refreshTrend();
-            else repository.restoreGraphProjection();
+            repository.onTrendVisibilityChanged();
         });
         ((View) confidence.getParent()).setVisibility(GONE);
         root.findViewById(R.id.forecast_details_factors_card).setVisibility(GONE);
@@ -138,7 +137,7 @@ final class ForecastDetailsPage {
 
         root.findViewById(R.id.forecast_details_close)
                 .setOnClickListener(view -> close(true));
-        refresh.setOnClickListener(view -> repository.refreshNow());
+        refresh.setOnClickListener(view -> repository.refreshTrend());
         factorsToggle.setOnClickListener(view -> {
             factorsExpanded = !factorsExpanded;
             applyDisclosure(factorsToggle, factorsBody, factorsChevron,
@@ -382,7 +381,7 @@ final class ForecastDetailsPage {
     private void renderTimeSensitiveContent(ForecastRepository.State state,
             long nowMs) {
         ForecastSnapshot forecast = state.forecast;
-        boolean ready = forecast.isGraphUsable(nowMs) && state.error.isEmpty();
+        boolean ready = forecast.isGraphUsable(nowMs);
         int statusLabel = state.loading ? R.string.forecast_refresh_loading
                 : !state.error.isEmpty() ? statusLabel(state)
                 : locallyStale(forecast, nowMs)

@@ -274,7 +274,7 @@
     <string name="settings_category_basics">Основное</string>
     <string name="settings_forecast_section">Прогноз</string>
     <string name="settings_forecast_title">Прогноз глюкозы</string>
-    <string name="settings_forecast_summary">Траектория, факторы и точность</string>
+    <string name="settings_forecast_summary">Показывать тренд на 15 минут</string>
     <string name="settings_category_alert_rules">Правила сигналов</string>
     <string name="settings_category_services">Сервисы</string>
     <string name="settings_category_history">Инструменты данных</string>
@@ -326,8 +326,8 @@
 
     <string name="glucose_alert_current_low_intro">Принудительный полноэкранный сигнал запускается, когда текущая глюкоза опускается ниже вашего порога.</string>
     <string name="glucose_alert_current_high_intro">Принудительный полноэкранный сигнал запускается, когда текущая глюкоза поднимается выше вашего порога.</string>
-    <string name="glucose_alert_forecast_low_intro">Получайте ранний полноэкранный сигнал, если прогноз может опуститься ниже фиксированной цели 4,2 ммоль/л.</string>
-    <string name="glucose_alert_forecast_high_intro">Получайте ранний полноэкранный сигнал, если прогноз может подняться выше фиксированной цели 9,0 ммоль/л.</string>
+    <string name="glucose_alert_forecast_low_intro">Уведомление, если тренд на 15 минут показывает возможное снижение ниже 4,2 ммоль/л.</string>
+    <string name="glucose_alert_forecast_high_intro">Уведомление, если тренд на 15 минут показывает возможное повышение выше 9,0 ммоль/л.</string>
     <string name="glucose_alert_signal_loss_intro">Получайте принудительный полноэкранный сигнал, если свежие показания сенсора перестали поступать.</string>
     <string name="glucose_alert_status_section">Состояние</string>
     <string name="glucose_alert_enabled">Включено</string>

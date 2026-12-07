@@ -448,7 +448,8 @@ final class ModernGlucoseChartView extends View {
         long now = System.currentTimeMillis();
         List<ForecastSnapshot.Point> future = FeatureControls.showsTrend(getContext())
                 && forecast.isGraphUsable(now)
-                ? clippedForecastPoints(forecast.points, Math.max(viewport.startMs, now), viewport.endMs)
+                ? clippedForecastPoints(forecast.graphPoints(),
+                        Math.max(viewport.startMs, now), viewport.endMs)
                 : Collections.emptyList();
         YRange yRange = computeYRange(actual, future, targetLowMgDl,
                 targetHighMgDl, viewport.startMs, viewport.endMs);
@@ -706,11 +707,11 @@ final class ModernGlucoseChartView extends View {
         }
 
         paint.setStyle(Paint.Style.STROKE);
-        paint.setStrokeWidth(dp(1.65f));
+        paint.setStrokeWidth(dp(forecast.isTrendEstimate() ? 2.4f : 1.65f));
         paint.setStrokeCap(Paint.Cap.BUTT);
         paint.setStrokeJoin(Paint.Join.ROUND);
-        int forecastAlpha = Math.round(150f + 85f
-                * clamp01(forecast.confidence));
+        int forecastAlpha = forecast.isTrendEstimate() ? 235
+                : Math.round(150f + 85f * clamp01(forecast.confidence));
         float dashPhase = 0f;
         for (int index = 1; index < points.size(); index++) {
             ForecastSnapshot.Point left = points.get(index - 1);

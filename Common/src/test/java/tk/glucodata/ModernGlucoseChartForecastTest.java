@@ -12,6 +12,32 @@ import org.junit.Test;
 /** Forecast and activity semantics must not be altered by visual migration. */
 public class ModernGlucoseChartForecastTest {
     @Test
+    public void shortTrendConnectsToLastReadingEvenBeforeFirstPredictedPoint() {
+        long anchor = 1_800_000_000_000L;
+        long minute = 60_000L;
+        ForecastSnapshot trend = new ForecastSnapshot("ready", anchor, anchor,
+                100f, 15, "trend-15-v1", 0f, Arrays.asList(
+                        point(anchor + 5 * minute, 110f, 110f, 110f),
+                        point(anchor + 10 * minute, 120f, 120f, 120f),
+                        point(anchor + 15 * minute, 130f, 130f, 130f)),
+                Collections.emptyList(), "", null);
+
+        long left = anchor + minute;
+        long right = anchor + 4 * minute;
+        assertTrue(trend.isGraphUsable(left));
+        assertTrue(ModernGlucoseChartView.clippedForecastPoints(
+                trend.points, left, right).isEmpty());
+        List<ForecastSnapshot.Point> clipped =
+                ModernGlucoseChartView.clippedForecastPoints(trend.graphPoints(), left, right);
+        assertEquals(2, clipped.size());
+        assertEquals(102f, clipped.get(0).medianMgDl, .001f);
+        assertEquals(108f, clipped.get(1).medianMgDl, .001f);
+        assertEquals(3, trend.points.size());
+        assertEquals(15 * minute, trend.graphPoints().get(3).atMs
+                - trend.graphPoints().get(0).atMs);
+    }
+
+    @Test
     public void forecastClipInterpolatesExactNowAndRightBoundaries() {
         List<ForecastSnapshot.Point> source = Arrays.asList(
                 point(1_000L, 100f, 90f, 110f),

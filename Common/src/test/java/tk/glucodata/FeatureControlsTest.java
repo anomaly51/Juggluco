@@ -29,6 +29,25 @@ public class FeatureControlsTest {
     @Before public void setup() {
         context=new ContextThemeWrapper(RuntimeEnvironment.getApplication(),R.style.AppTheme_ClinicalDark);
         FeatureControls.preferences(context).edit().clear().commit();
+        context.getSharedPreferences(PredictiveAlertPreferences.PREFS_NAME,
+                Context.MODE_PRIVATE).edit().clear().commit();
+    }
+
+    @Test public void chartFollowsExplicitAlertOptInUntilVisibilityIsSet() {
+        PredictiveAlertPreferences alerts = new PredictiveAlertPreferences(context);
+        assertFalse(FeatureControls.showsTrend(context));
+
+        alerts.setDirectionEnabled(false, true);
+        SwitchCompat trend = findSwitch(FeatureControls.trendSetting(context, () -> {}));
+        assertTrue(trend.isChecked());
+        trend.performClick();
+        assertFalse(FeatureControls.showsTrend(context));
+        assertTrue(alerts.snapshot().enabled);
+
+        trend.performClick();
+        assertTrue(FeatureControls.showsTrend(context));
+        alerts.setDirectionEnabled(false, false);
+        assertTrue(FeatureControls.showsTrend(context));
     }
 
     @Test public void absentPreferenceIsOffForNewInstallsAndUpgrades() {

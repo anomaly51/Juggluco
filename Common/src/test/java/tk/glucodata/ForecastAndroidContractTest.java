@@ -1157,8 +1157,9 @@ public class ForecastAndroidContractTest {
 
         String fetch = between(repository, "private void fetchAndPublish",
                 "private static ForecastApiClient client");
-        assertTrue(fetch.indexOf("acceptForecast(")
-                < fetch.indexOf("api.forecastStatus()"));
+        assertTrue(fetch.indexOf("acceptForecast(") >= 0);
+        assertTrue(fetch.indexOf("publishForecast(") > fetch.indexOf("acceptForecast("));
+        assertFalse(fetch.contains("api.forecastStatus()"));
         String accept = between(repository,
                 "private AcceptedForecast acceptForecast",
                 "static boolean isForecastKeyMonotonic");

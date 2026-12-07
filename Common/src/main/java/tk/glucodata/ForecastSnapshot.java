@@ -485,6 +485,7 @@ final class ForecastSnapshot {
     final String modelVersion;
     final float confidence;
     final List<Point> points;
+    private final List<Point> graphPoints;
     final List<Activity> activities;
     final String conditionalNotice;
     final AlertAssessment alertAssessment;
@@ -515,6 +516,7 @@ final class ForecastSnapshot {
         this.modelVersion = clean(modelVersion);
         this.confidence = clamp01(confidence);
         this.points = immutableSorted(points);
+        graphPoints = pointsWithMeasuredAnchor();
         this.activities = Collections.unmodifiableList(
                 new ArrayList<>(activities == null
                         ? Collections.emptyList() : activities));
@@ -604,6 +606,23 @@ final class ForecastSnapshot {
     boolean isTrendEstimate() {
         return horizonMinutes == TREND_HORIZON_MINUTES
                 && "trend-15-v1".equals(modelVersion);
+    }
+
+    List<Point> graphPoints() {
+        return graphPoints;
+    }
+
+    private List<Point> pointsWithMeasuredAnchor() {
+        if (!isTrendEstimate() || basedOnGlucoseMgDl == null
+                || basedOnReadingAtMs <= 0L || points.isEmpty()
+                || points.get(0).atMs <= basedOnReadingAtMs) {
+            return points;
+        }
+        ArrayList<Point> anchored = new ArrayList<>(points.size() + 1);
+        float measured = basedOnGlucoseMgDl;
+        anchored.add(new Point(basedOnReadingAtMs, measured, measured, measured));
+        anchored.addAll(points);
+        return Collections.unmodifiableList(anchored);
     }
 
     boolean isAlertFresh(long nowMs) {

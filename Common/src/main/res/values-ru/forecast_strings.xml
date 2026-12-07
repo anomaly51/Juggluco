@@ -2,6 +2,8 @@
 <resources>
     <string name="forecast_page_title">Прогноз глюкозы</string>
     <string name="forecast_trend_toggle">Показывать тренд на 15 минут</string>
+    <string name="forecast_trend_toggle_hint">Продолжение графика от последнего замера.</string>
+    <string name="forecast_chart_reading">Замер</string>
     <string name="forecast_trend_notice">Оценка по последним замерам. После еды или нагрузки направление может измениться. Не для расчёта дозы.</string>
     <string name="forecast_trend_advisory">По текущему тренду глюкоза может выйти за целевой диапазон. Проверьте текущее показание датчика.</string>
     <string name="forecast_trend_chart">Оценка тренда от %1$s до %2$s %3$s на %4$d минут.</string>
