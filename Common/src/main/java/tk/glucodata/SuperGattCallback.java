@@ -297,8 +297,7 @@ static private int low(long tim,notGlucose    sglucose,float gl,float rate,int a
                         final float factor=gl/mgdl;
                         final float shown=smooth.shownMgDl*factor;
                         alarm=SmoothedGlucose.alarmCode(unifiedPhoneAlarmCode(alarm,false),
-                                shown,smooth.lowCheckMgDl*factor,
-                                Natives.hasalarmlow(),Natives.alarmlow(),
+                                shown,Natives.hasalarmlow(),Natives.alarmlow(),
                                 Natives.hasalarmhigh(),Natives.alarmhigh());
                         gl=shown;
                         mgdl=Math.round(smooth.shownMgDl);

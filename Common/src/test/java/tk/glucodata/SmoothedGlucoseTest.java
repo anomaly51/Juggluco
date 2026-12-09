@@ -20,7 +20,7 @@ public class SmoothedGlucoseTest {
 
     private static int alarm(SmoothedGlucose.Current current, int nativeCode) {
         return SmoothedGlucose.alarmCode(nativeCode, current.shownMgDl,
-                current.lowCheckMgDl, true, LOW, true, HIGH);
+                true, LOW, true, HIGH);
     }
 
     @Test public void aSpikeToTheSensorMaximumRaisesNoHighAlarm() {
@@ -40,16 +40,20 @@ public class SmoothedGlucoseTest {
         assertEquals(0, alarm(current, 7));
     }
 
-    @Test public void aRealFallStillRaisesTheLowAlarmWithoutSmoothingLag() {
-        // 3 mg/dL per minute down to 66.
-        float[] values = new float[12];
-        for (int i = 0; i < values.length; i++) values[i] = 99f - 3f * i;
+    @Test public void sustainedLowRaisesTheLowAlarm() {
+        float[] values = {64, 63, 65, 62, 64, 63, 62, 61};
         SmoothedGlucose.Current current =
                 SmoothedGlucose.compute(minutes(values.length), values);
-        // The smoothed number lags a little, the low check does not.
-        assertTrue(current.shownMgDl > 66f);
-        assertEquals(66f, current.lowCheckMgDl, 1f);
         assertEquals(7, alarm(current, 7));
+    }
+
+    @Test public void alarmsFollowOnlyTheSmoothedValue() {
+        // Raw dips under the threshold while the smoothed curve stays above.
+        float[] values = {80, 79, 81, 80, 78, 79, 80, 66};
+        SmoothedGlucose.Current current =
+                SmoothedGlucose.compute(minutes(values.length), values);
+        assertTrue(current.shownMgDl > LOW);
+        assertEquals(0, alarm(current, 7));
     }
 
     @Test public void sustainedHighKeepsTheHighAlarm() {
@@ -60,9 +64,9 @@ public class SmoothedGlucoseTest {
     }
 
     @Test public void otherAlarmCodesAndDisabledAlarmsPassThrough() {
-        assertEquals(3, SmoothedGlucose.alarmCode(3, 40f, 40f, true, LOW,
+        assertEquals(3, SmoothedGlucose.alarmCode(3, 40f, true, LOW,
                 true, HIGH));
-        assertEquals(0, SmoothedGlucose.alarmCode(7, 40f, 40f, false, LOW,
+        assertEquals(0, SmoothedGlucose.alarmCode(7, 40f, false, LOW,
                 false, HIGH));
     }
 

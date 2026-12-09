@@ -28,9 +28,9 @@ LONG_STEP = 5
 # with "no change" at two hours while still showing the current direction.
 LONG_DAMPING_MINUTES = 15.0
 LONG_FIT_WINDOW = 30 * MINUTE
+LONG_SLOPE_WINDOW = 15 * MINUTE
 LONG_ALERT_HORIZON = 15
 # A raw reading this far from the despiked curve is treated as a sensor artefact.
-ARTEFACT_DISTANCE_MG_DL = 30.0
 
 
 def _reading_value(row: GlucoseReadingRecord) -> float | None:
@@ -187,11 +187,11 @@ def current_trend(session: Session, now_ms: int) -> ForecastCurrentResponse:
     })
 
 
-def _filtered_window(
+def _smoothed_window(
     rows: list[GlucoseReadingRecord], latest: GlucoseReadingRecord
-) -> tuple[list[tuple[int, float]], float | None]:
-    """Newest-contiguous readings of the latest sensor without artefacts, oldest first,
-    and the smoothed glucose at the newest of them."""
+) -> list[tuple[int, float]]:
+    """The smoothed chart curve over the newest contiguous readings of the latest
+    sensor, oldest first."""
     samples: list[tuple[int, float]] = []
     for row in rows:
         if row.sensor_id != latest.sensor_id or row.sensor_generation != latest.sensor_generation:
@@ -209,23 +209,14 @@ def _filtered_window(
         samples.append((at, value))
     samples.reverse()
     if not samples:
-        return [], None
+        return []
     filtered = despike([at for at, _ in samples], [value for _, value in samples])
-    # Keep the raw values that agree with the despiked curve: this drops sensor
-    # artefacts without the edge lag a one-sided smoothing window would add.
-    kept = [
-        (at, value)
-        for (at, value), smooth in zip(samples, filtered)
-        if abs(value - smooth) <= ARTEFACT_DISTANCE_MG_DL
-    ]
-    return kept, filtered[-1]
+    return [(at, smooth) for (at, _), smooth in zip(samples, filtered)]
 
 
-def _robust_line(
-    samples: list[tuple[int, float]], anchor: int
-) -> tuple[float, float] | None:
-    """Theil-Sen slope (mg/dL per minute) and level at the anchor time."""
-    recent = [sample for sample in samples if anchor - sample[0] <= LONG_FIT_WINDOW]
+def _smoothed_slope(smoothed: list[tuple[int, float]], anchor: int) -> float | None:
+    """Theil-Sen slope (mg/dL per minute) of the recent smoothed curve."""
+    recent = [point for point in smoothed if anchor - point[0] <= LONG_SLOPE_WINDOW]
     if len(recent) < 3 or recent[-1][0] - recent[0][0] < 5 * MINUTE:
         return None
     slopes = [
@@ -236,14 +227,7 @@ def _robust_line(
     ]
     if not slopes:
         return None
-    slope = median(slopes)
-    level = median(value - slope * (at - anchor) / MINUTE for at, value in recent)
-    newest_at, newest_value = recent[-1]
-    earlier = [value for at, value in recent if newest_at - at >= 4 * MINUTE]
-    # A reversal or a plateau in the freshest readings cancels the old trend.
-    if earlier and slope * (newest_value - earlier[-1]) <= 0:
-        slope = 0.0
-    return max(-4.0, min(4.0, slope)), level
+    return max(-4.0, min(4.0, median(slopes)))
 
 
 def current_long_trend(session: Session, now_ms: int) -> ForecastCurrentResponse:
@@ -301,13 +285,13 @@ def current_long_trend(session: Session, now_ms: int) -> ForecastCurrentResponse
             .limit(120)
         )
     )
-    samples, smoothed_now = _filtered_window(rows, latest)
-    fit = _robust_line(samples, anchor)
-    if fit is None or smoothed_now is None:
+    # Everything follows the smoothed chart: the line starts at the smoothed
+    # current glucose and continues the smoothed curve's recent slope.
+    smoothed = _smoothed_window(rows, latest)
+    slope = _smoothed_slope(smoothed, anchor)
+    if slope is None:
         return result.model_copy(update={"status": "low_confidence"})
-    slope, _ = fit
-    # The line continues the smoothed chart: it starts at the smoothed current glucose.
-    level = smoothed_now
+    level = smoothed[-1][1]
     level = max(20.0, min(600.0, level))
     points = []
     for step in range(LONG_STEP, LONG_HORIZON + 1, LONG_STEP):

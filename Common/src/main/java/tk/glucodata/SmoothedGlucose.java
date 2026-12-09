@@ -1,7 +1,6 @@
 package tk.glucodata;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Locale;
 
 /**
@@ -12,8 +11,6 @@ import java.util.Locale;
  */
 final class SmoothedGlucose {
     static final long HISTORY_MS = 20L * 60_000L;
-    /** Short robust line used so a real fall is not hidden by smoothing lag. */
-    static final long FAST_WINDOW_MS = 10L * 60_000L;
     static final long MAX_GAP_MS = 6L * 60_000L;
     static final long SAME_READING_MS = 30_000L;
     private static final int QUERY_LIMIT = 96;
@@ -21,14 +18,11 @@ final class SmoothedGlucose {
     private SmoothedGlucose() {}
 
     static final class Current {
-        /** Value to show, mg/dL. */
+        /** Smoothed current glucose, mg/dL: shown and used for alarms. */
         final float shownMgDl;
-        /** Value for the low alarm, mg/dL: never above {@link #shownMgDl}. */
-        final float lowCheckMgDl;
 
-        Current(float shownMgDl, float lowCheckMgDl) {
+        Current(float shownMgDl) {
             this.shownMgDl = shownMgDl;
-            this.lowCheckMgDl = lowCheckMgDl;
         }
     }
 
@@ -41,39 +35,7 @@ final class SmoothedGlucose {
                 : Math.min(timesMs.length, mgDl.length);
         if (n < 3) return null;
         float shown = GlucoseNoiseFilter.despike(timesMs, mgDl)[n - 1];
-        if (!finite(shown)) return null;
-        float fast = theilSenLevel(timesMs, mgDl, n, FAST_WINDOW_MS);
-        float lowCheck = finite(fast) ? Math.min(shown, fast) : shown;
-        return new Current(shown, lowCheck);
-    }
-
-    /** Robust line through the newest readings, evaluated at the newest time. */
-    static float theilSenLevel(long[] timesMs, float[] mgDl, int n,
-            long windowMs) {
-        long newest = timesMs[n - 1];
-        int first = n - 1;
-        while (first > 0 && newest - timesMs[first - 1] <= windowMs) first--;
-        int count = n - first;
-        if (count < 4) return Float.NaN;
-        ArrayList<Float> slopes = new ArrayList<>();
-        for (int i = first; i < n; i++) {
-            for (int j = i + 1; j < n; j++) {
-                long dt = timesMs[j] - timesMs[i];
-                if (dt >= 2L * 60_000L) {
-                    slopes.add((mgDl[j] - mgDl[i]) * 60_000f / dt);
-                }
-            }
-        }
-        if (slopes.isEmpty()) return Float.NaN;
-        float[] sorted = new float[slopes.size()];
-        for (int i = 0; i < sorted.length; i++) sorted[i] = slopes.get(i);
-        float slope = median(sorted);
-        float[] levels = new float[count];
-        for (int i = first; i < n; i++) {
-            levels[i - first] = mgDl[i]
-                    - slope * (timesMs[i] - newest) / 60_000f;
-        }
-        return median(levels);
+        return finite(shown) ? new Current(shown) : null;
     }
 
     /**
@@ -81,13 +43,13 @@ final class SmoothedGlucose {
      * in the user's display unit. Codes other than none/low/high/sensor limits
      * pass through unchanged.
      */
-    static int alarmCode(int nativeCode, float shown, float lowCheck,
+    static int alarmCode(int nativeCode, float shown,
             boolean hasLow, float low, boolean hasHigh, float high) {
         if (nativeCode != 0 && nativeCode != 4 && nativeCode != 5
                 && nativeCode != 6 && nativeCode != 7) {
             return nativeCode;
         }
-        if (hasLow && lowCheck < low) return 7;
+        if (hasLow && shown < low) return 7;
         if (hasHigh && shown > high) return 6;
         return 0;
     }
@@ -143,14 +105,6 @@ final class SmoothedGlucose {
         return unit == 1
                 ? String.format(Locale.US, "%.1f", mgDl / Applic.mgdLmult)
                 : String.format(Locale.US, "%.0f", mgDl);
-    }
-
-    private static float median(float[] values) {
-        float[] copy = Arrays.copyOf(values, values.length);
-        Arrays.sort(copy);
-        int mid = copy.length / 2;
-        return copy.length % 2 == 1 ? copy[mid]
-                : (copy[mid - 1] + copy[mid]) / 2f;
     }
 
     private static boolean finite(float value) {

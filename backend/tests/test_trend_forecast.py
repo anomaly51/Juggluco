@@ -107,8 +107,8 @@ def test_long_trend_levels_off_over_two_hours(client, auth_headers):
     # The line starts where the smoothed chart ends.
     smoothed = despike([offset * MINUTE for offset, _ in readings], [value for _, value in readings])
     assert trend["based_on_glucose_mg_dl"] == pytest.approx(smoothed[-1], abs=0.01)
-    # Damped: about +30 mg/dL instead of +240 from a straight line.
-    assert 25 < points[-1]["median_mg_dl"] - smoothed[-1] < 35
+    # Rising with the smoothed curve, damped instead of a straight line.
+    assert 10 < points[-1]["median_mg_dl"] - smoothed[-1] < 35
     assert points[-1]["median_mg_dl"] - points[-2]["median_mg_dl"] < 1
     for point in points:
         assert point["low_mg_dl"] <= point["median_mg_dl"] <= point["high_mg_dl"]
