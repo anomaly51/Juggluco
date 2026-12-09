@@ -2579,6 +2579,9 @@ private    void mksettings(MainActivity context) {
                 calibration,
                 phoneSettingsToggleRow(context,glucosenotify),
                 displayview),
+                phoneSettingsPageSection(context,R.string.settings_glucose_chart_section),
+                phoneSettingsGroup(context,tk.glucodata.FeatureControls.smoothingSetting(
+                        context,context::refreshDashboardData)),
                 phoneSettingsPageSection(context,R.string.settings_forecast_section),
                 phoneSettingsGroup(context,forecastAction));
         displayview.setOnClickListener(view-> {

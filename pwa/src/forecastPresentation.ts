@@ -1,4 +1,6 @@
-import { forecastIsCurrentAt, STALE_MS } from './freshness'
+import { forecastIsCurrentAt, isTrendForecast, STALE_MS } from './freshness'
+
+export { isTrendForecast }
 import type { ForecastPoint, ViewerSnapshot } from './types'
 
 type ForecastPendingStatus = 'cold_start' | 'learning' | 'low_confidence'

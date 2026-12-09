@@ -863,7 +863,7 @@ final class ForecastRepository {
         long currentRequestId = currentRequestSequence.incrementAndGet();
         ForecastSnapshot forecast = api.currentForecast();
         if (!forecast.isTrendEstimate()) {
-            throw new IOException("Server does not support the 15-minute trend");
+            throw new IOException("Server does not support the glucose trend");
         }
         // The short trend is complete on its own. Legacy model diagnostics
         // used for history sync must not delay publishing the chart.

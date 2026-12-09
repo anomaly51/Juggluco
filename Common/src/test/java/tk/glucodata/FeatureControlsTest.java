@@ -50,6 +50,18 @@ public class FeatureControlsTest {
         assertTrue(FeatureControls.showsTrend(context));
     }
 
+    @Test public void smoothingIsOptInAndToggles() {
+        assertFalse(FeatureControls.smoothsGlucose(context));
+        int[] changes={0};
+        SwitchCompat smoothing=findSwitch(FeatureControls.smoothingSetting(context,()->changes[0]++));
+        assertFalse(smoothing.isChecked());
+        smoothing.performClick();
+        assertTrue(FeatureControls.smoothsGlucose(context));
+        assertEquals(1,changes[0]);
+        smoothing.performClick();
+        assertFalse(FeatureControls.smoothsGlucose(context));
+    }
+
     @Test public void absentPreferenceIsOffForNewInstallsAndUpgrades() {
         assertFalse(FeatureControls.isAddEnabled(context));
         FeatureControls.preferences(context).edit().putString("other_setting","preserved").commit();

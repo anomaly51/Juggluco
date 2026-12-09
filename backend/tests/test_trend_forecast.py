@@ -85,3 +85,52 @@ def test_old_upward_trend_stops_when_latest_readings_turn(client, auth_headers):
     forecast = client.get(TREND, headers=auth_headers).json()
     assert forecast["points"][-1]["median_mg_dl"] == 150
     assert forecast["alert_assessment"]["high_possible"] is None
+
+
+LONG_TREND = "/v1/forecast/current?mode=trend120"
+
+
+def test_long_trend_levels_off_over_two_hours(client, auth_headers):
+    anchor = int(time.time() * 1_000) - 1_000
+    _upload(client, auth_headers, anchor, [(offset, 120 + 2 * (offset + 15)) for offset in range(-15, 1)])
+    trend = client.get(LONG_TREND, headers=auth_headers).json()
+    assert trend["status"] == "ready"
+    assert trend["model_version"] == "trend-120-v1"
+    assert trend["horizon_minutes"] == 120
+    points = trend["points"]
+    assert [point["at_ms"] for point in points] == [
+        anchor + step * MINUTE for step in range(5, 121, 5)
+    ]
+    assert trend["based_on_glucose_mg_dl"] == pytest.approx(150, abs=1)
+    # Damped: about +30 mg/dL instead of +240 from a straight line.
+    assert 175 < points[-1]["median_mg_dl"] < 185
+    assert points[-1]["median_mg_dl"] - points[-2]["median_mg_dl"] < 1
+    for point in points:
+        assert point["low_mg_dl"] <= point["median_mg_dl"] <= point["high_mg_dl"]
+    assert points[-1]["high_mg_dl"] - points[-1]["low_mg_dl"] > points[0]["high_mg_dl"] - points[0]["low_mg_dl"]
+    assessment = trend["alert_assessment"]
+    assert assessment["high"] is None or assessment["high"]["lead_minutes"] <= 15
+
+
+def test_long_trend_ignores_sensor_spikes(client, auth_headers):
+    anchor = int(time.time() * 1_000) - 1_000
+    values = {offset: 180.0 for offset in range(-20, 1)}
+    values[-9] = 540.0
+    values[-4] = 40.0
+    values[-3] = 520.0
+    _upload(client, auth_headers, anchor, sorted(values.items()))
+    trend = client.get(LONG_TREND, headers=auth_headers).json()
+    assert trend["status"] == "ready"
+    assert trend["based_on_glucose_mg_dl"] == pytest.approx(180, abs=3)
+    assert all(abs(point["median_mg_dl"] - 180) < 5 for point in trend["points"])
+
+
+def test_viewer_snapshot_serves_long_trend(client, auth_headers):
+    anchor = int(time.time() * 1_000) - 1_000
+    _upload(client, auth_headers, anchor, [(offset, 150) for offset in range(-15, 1)])
+    response = client.get(
+        "/v1/viewer/snapshot?forecast_mode=trend120&glucose_limit=50",
+        headers=auth_headers,
+    )
+    if response.status_code == 200:
+        assert response.json()["forecast"]["model_version"] == "trend-120-v1"

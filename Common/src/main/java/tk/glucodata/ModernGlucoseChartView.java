@@ -316,19 +316,26 @@ final class ModernGlucoseChartView extends View {
         }
 
         Viewport nextViewport = readViewport(now);
+        boolean smoothing = FeatureControls.smoothsGlucose(getContext());
+        // The filter needs neighbours just before the visible window.
+        long readStartMs = smoothing
+                ? nextViewport.startMs - GlucoseNoiseFilter.LEAD_IN_MS
+                : nextViewport.startMs;
         List<Reading> nextActual;
         try {
             nextActual = parseDashboardReadings(
-                    Natives.dashboardChartReadings(nextViewport.startMs,
+                    Natives.dashboardChartReadings(readStartMs,
                             nextViewport.endMs, MAX_ACTUAL_POINTS));
         } catch (UnsatisfiedLinkError oldNativeLibrary) {
             try {
                 nextActual = parseActualReadings(Natives.forecastReadings(
-                        nextViewport.startMs, MAX_ACTUAL_POINTS));
+                        readStartMs, MAX_ACTUAL_POINTS));
             } catch (UnsatisfiedLinkError ignored) {
                 nextActual = Collections.emptyList();
             }
         }
+
+        if (smoothing) nextActual = GlucoseNoiseFilter.smooth(nextActual);
 
         int nextUnit = 1;
         float nextLow = 75.6f;

@@ -10,6 +10,7 @@ public final class FeatureControls {
     private FeatureControls() {}
     static final String ADD_ENABLED = "add_button_enabled";
     private static final String TREND_ENABLED = "trend15_enabled";
+    private static final String SMOOTHING_ENABLED = "glucose_smoothing_enabled";
 
     static SharedPreferences preferences(Context context) {
         return context.getApplicationContext().getSharedPreferences("feature_controls", Context.MODE_PRIVATE);
@@ -48,6 +49,27 @@ public final class FeatureControls {
         });
         return ClinicalUi.toggleRow(context, source,
                 context.getString(R.string.forecast_trend_toggle_hint));
+    }
+
+    /** Display-only sensor-noise filter for the glucose chart; off by default. */
+    public static boolean smoothsGlucose(Context context) {
+        return preferences(context).getBoolean(SMOOTHING_ENABLED, false);
+    }
+
+    static void setSmoothsGlucose(Context context, boolean enabled) {
+        preferences(context).edit().putBoolean(SMOOTHING_ENABLED, enabled).apply();
+    }
+
+    public static LinearLayout smoothingSetting(Context context, Runnable changed) {
+        CheckDirectionBox source = new CheckDirectionBox(context);
+        source.setText(R.string.feature_controls_smoothing);
+        source.setChecked(smoothsGlucose(context));
+        source.setOnCheckedChangeListener((button, enabled) -> {
+            setSmoothsGlucose(context, enabled);
+            changed.run();
+        });
+        return ClinicalUi.toggleRow(context, source,
+                context.getString(R.string.feature_controls_smoothing_hint));
     }
 
     public static LinearLayout addButtonSetting(Context context, Runnable changed) {

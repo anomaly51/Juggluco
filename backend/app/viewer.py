@@ -17,7 +17,7 @@ from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
 from .forecast import STALE_AFTER_MS, glucose_source_revision
-from .trend_forecast import current_trend
+from .trend_forecast import current_long_trend, current_trend
 from .models import AnalysisRecord, GlucoseReadingRecord, IntakeEventRecord
 from .schemas import (
     ForecastCurrentResponse,
@@ -654,7 +654,7 @@ def create_viewer_router(
     def snapshot(
         request: Request,
         session: Session = Depends(session_provider),
-        forecast_mode: Literal["model", "trend15"] = "model",
+        forecast_mode: Literal["model", "trend15", "trend120"] = "model",
         from_ms: int | None = Query(default=None, ge=0),
         to_ms: int | None = Query(default=None, ge=0),
         # 1,500 covers a full 24-hour graph for one-minute CGM sources, with
@@ -750,6 +750,8 @@ def create_viewer_router(
         forecast: ForecastCurrentResponse = (
             current_trend(session, now)
             if forecast_mode == "trend15"
+            else current_long_trend(session, now)
+            if forecast_mode == "trend120"
             else request.app.state.forecast_service.current(session, now_ms=now)
         )
         if is_public and forecast.activities:

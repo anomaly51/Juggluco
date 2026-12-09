@@ -14,7 +14,12 @@ final class ForecastSnapshot {
     static final long MAX_GRAPH_AGE_MS = 15L * 60L * 1000L;
     static final long MAX_ALERT_AGE_MS = 10L * 60L * 1000L;
     static final long MAX_TREND_AGE_MS = 6L * 60L * 1000L;
+    /** Lead time of trend advisories; the long trend only warns within it. */
     static final int TREND_HORIZON_MINUTES = 15;
+    static final int LONG_TREND_HORIZON_MINUTES = 120;
+    static final int TREND_STEP_MINUTES = 5;
+    static final String SHORT_TREND_MODEL = "trend-15-v1";
+    static final String LONG_TREND_MODEL = "trend-120-v1";
 
     /** Backend-authored, calibration-aware threshold crossing evidence. */
     static final class ThresholdCrossing {
@@ -577,12 +582,18 @@ final class ForecastSnapshot {
     boolean isGraphUsable(long nowMs) {
         if (isTrendEstimate()) {
             long age = nowMs - basedOnReadingAtMs;
-            return "ready".equals(status) && basedOnGlucoseMgDl != null
-                    && age >= 0L && age <= MAX_TREND_AGE_MS && points.size() == 3
-                    && points.get(0).atMs == basedOnReadingAtMs + 5 * 60_000L
-                    && points.get(1).atMs == basedOnReadingAtMs + 10 * 60_000L
-                    && points.get(2).atMs == basedOnReadingAtMs
-                            + TREND_HORIZON_MINUTES * 60_000L;
+            if (!"ready".equals(status) || basedOnGlucoseMgDl == null
+                    || age < 0L || age > MAX_TREND_AGE_MS
+                    || points.size() != horizonMinutes / TREND_STEP_MINUTES) {
+                return false;
+            }
+            for (int index = 0; index < points.size(); index++) {
+                if (points.get(index).atMs != basedOnReadingAtMs
+                        + (index + 1L) * TREND_STEP_MINUTES * 60_000L) {
+                    return false;
+                }
+            }
+            return true;
         }
         // A cold-start baseline is still useful when fresh and accompanied by
         // its deliberately wide uncertainty band. Explicit low-confidence,
@@ -604,8 +615,10 @@ final class ForecastSnapshot {
     }
 
     boolean isTrendEstimate() {
-        return horizonMinutes == TREND_HORIZON_MINUTES
-                && "trend-15-v1".equals(modelVersion);
+        return (horizonMinutes == TREND_HORIZON_MINUTES
+                        && SHORT_TREND_MODEL.equals(modelVersion))
+                || (horizonMinutes == LONG_TREND_HORIZON_MINUTES
+                        && LONG_TREND_MODEL.equals(modelVersion));
     }
 
     List<Point> graphPoints() {

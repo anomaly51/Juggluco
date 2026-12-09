@@ -38,6 +38,30 @@ public class ModernGlucoseChartForecastTest {
     }
 
     @Test
+    public void twoHourTrendIsAGraphUsableTrendEstimate() {
+        long anchor = 1_800_000_000_000L;
+        long minute = 60_000L;
+        java.util.ArrayList<ForecastSnapshot.Point> points = new java.util.ArrayList<>();
+        for (int step = 5; step <= 120; step += 5) {
+            float value = 150f + step / 4f;
+            points.add(point(anchor + step * minute, value, value - 10f, value + 10f));
+        }
+        ForecastSnapshot trend = new ForecastSnapshot("ready", anchor, anchor,
+                150f, 120, "trend-120-v1", 0f, points,
+                Collections.emptyList(), "", null);
+        assertTrue(trend.isTrendEstimate());
+        assertTrue(trend.isGraphUsable(anchor + minute));
+        assertEquals(25, trend.graphPoints().size());
+        assertEquals(120 * minute, trend.graphPoints().get(24).atMs - anchor);
+
+        java.util.ArrayList<ForecastSnapshot.Point> gap = new java.util.ArrayList<>(points);
+        gap.remove(7);
+        org.junit.Assert.assertFalse(new ForecastSnapshot("ready", anchor, anchor,
+                150f, 120, "trend-120-v1", 0f, gap,
+                Collections.emptyList(), "", null).isGraphUsable(anchor + minute));
+    }
+
+    @Test
     public void forecastClipInterpolatesExactNowAndRightBoundaries() {
         List<ForecastSnapshot.Point> source = Arrays.asList(
                 point(1_000L, 100f, 90f, 110f),

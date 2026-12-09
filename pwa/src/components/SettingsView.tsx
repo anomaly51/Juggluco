@@ -9,6 +9,8 @@ interface SettingsProps {
   onThemeChange: (theme: ThemeMode) => void
   trendEnabled?: boolean
   onTrendEnabledChange?: (enabled: boolean) => void
+  smoothingEnabled?: boolean
+  onSmoothingEnabledChange?: (enabled: boolean) => void
   accessMode: ViewerAccessMode
   sessionExpiresAt: number | null
   savedAt: number | null
@@ -28,6 +30,8 @@ export function SettingsView({
   onThemeChange,
   trendEnabled = false,
   onTrendEnabledChange,
+  smoothingEnabled = false,
+  onSmoothingEnabledChange,
   accessMode,
   sessionExpiresAt,
   savedAt,
@@ -103,6 +107,24 @@ export function SettingsView({
         </div>
       </section>
 
+      <section className="settings-section" aria-labelledby="chart-heading">
+        <div className="settings-section-heading">
+          <Icon name="activity" size={20} />
+          <h3 id="chart-heading">График глюкозы</h3>
+        </div>
+        <label>
+          <input
+            type="checkbox"
+            checked={smoothingEnabled}
+            onChange={(event) => onSmoothingEnabledChange?.(event.currentTarget.checked)}
+          />
+          {' '}Сглаживание и фильтр помех
+        </label>
+        <p className="settings-hint">
+          Убирает резкие скачки датчика за 1–3 минуты. Долгие подъёмы и падения остаются. Записанные данные не меняются.
+        </p>
+      </section>
+
       <section className="settings-section" aria-labelledby="trend-heading">
         <div className="settings-section-heading">
           <Icon name="activity" size={20} />
@@ -114,7 +136,7 @@ export function SettingsView({
             checked={trendEnabled}
             onChange={(event) => onTrendEnabledChange?.(event.currentTarget.checked)}
           />
-          {' '}Показывать тренд на 15 минут
+          {' '}Показывать прогноз на 2 часа
         </label>
       </section>
 

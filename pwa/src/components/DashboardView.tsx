@@ -1,5 +1,5 @@
 import { dateTime, mmol, relativeAge, trend } from '../format'
-import { forecastHorizonLabel, forecastPresentationAt } from '../forecastPresentation'
+import { forecastHorizonLabel, forecastPresentationAt, isTrendForecast } from '../forecastPresentation'
 import type { RangeHours, ViewerSnapshot } from '../types'
 import { GlucoseChart } from './GlucoseChart'
 import { Icon } from './Icon'
@@ -11,6 +11,7 @@ interface DashboardProps {
   range: RangeHours
   onRangeChange: (range: RangeHours) => void
   showForecast?: boolean
+  smoothGlucose?: boolean
 }
 
 function glucoseState(value: number, low: number, high: number) {
@@ -19,14 +20,21 @@ function glucoseState(value: number, low: number, high: number) {
   return { label: 'В цели', tone: 'target' }
 }
 
-export function DashboardView({ snapshot, savedAt, serverNowMs, range, onRangeChange, showForecast = true }: DashboardProps) {
+export function DashboardView({ snapshot, savedAt, serverNowMs, range, onRangeChange, showForecast = true, smoothGlucose = false }: DashboardProps) {
   const current = snapshot.currentGlucose ?? snapshot.glucoseHistory.at(-1) ?? null
   const readingTrend = current ? trend(current) : null
   const state = current
     ? glucoseState(current.glucoseMgDl, snapshot.targetRange.lowMgDl, snapshot.targetRange.highMgDl)
     : null
   const forecastPresentation = forecastPresentationAt(snapshot, serverNowMs, showForecast)
-  const shortTrend = snapshot.forecast.modelVersion === 'trend-15-v1'
+  const shortTrend = isTrendForecast(snapshot.forecast.modelVersion)
+  const longTrend = snapshot.forecast.modelVersion === 'trend-120-v1'
+  const warningAt = (snapshot.forecast.basedOnReadingAtMs ?? 0) + 15 * 60_000
+  const warningPoint = forecastPresentation.kind === 'ready'
+    ? longTrend
+      ? forecastPresentation.points.find((point) => point.atMs >= warningAt) ?? null
+      : forecastPresentation.endpoint
+    : null
   const forecastPoint = forecastPresentation.kind === 'ready' ? forecastPresentation.endpoint : null
   const forecastStart = forecastPresentation.kind === 'ready'
     ? snapshot.forecast.basedOnGlucoseMgDl ?? current?.glucoseMgDl ?? null
@@ -39,10 +47,10 @@ export function DashboardView({ snapshot, savedAt, serverNowMs, range, onRangeCh
     : forecastDelta < -9
       ? { arrow: '↘', label: 'снижение' }
       : { arrow: '→', label: 'стабильно' }
-  const trendWarning = shortTrend && state?.tone === 'target' && forecastPoint
-    ? forecastPoint.medianMgDl < snapshot.targetRange.lowMgDl
+  const trendWarning = shortTrend && state?.tone === 'target' && warningPoint
+    ? warningPoint.medianMgDl < snapshot.targetRange.lowMgDl
       ? 'Возможен выход ниже цели'
-      : forecastPoint.medianMgDl > snapshot.targetRange.highMgDl
+      : warningPoint.medianMgDl > snapshot.targetRange.highMgDl
         ? 'Возможен выход выше цели'
         : null
     : null
@@ -84,10 +92,10 @@ export function DashboardView({ snapshot, savedAt, serverNowMs, range, onRangeCh
           <div
             className="forecast-glance"
             aria-label={shortTrend
-              ? `Тренд на 15 минут от замера. ${mmol(forecastPoint.medianMgDl)} миллимоль на литр, ${forecastDirection.label}. Не для расчёта дозы.`
+              ? `${longTrend ? 'Примерный прогноз на 2 часа' : 'Тренд на 15 минут'} от замера. ${mmol(forecastPoint.medianMgDl)} миллимоль на литр, ${forecastDirection.label}. Не для расчёта дозы.`
               : `Экспериментальный прогноз, не для расчёта дозы. Через ${forecastHorizonLabel(forecastPresentation.horizonMinutes)}: ${mmol(forecastPoint.medianMgDl)} миллимоль на литр, ${forecastDirection.label}, уверенность ${Math.round(forecastPresentation.confidence * 100)} процентов`}
           >
-            <span>{shortTrend ? 'Тренд на 15 мин' : 'Прогноз'}</span>
+            <span>{longTrend ? 'Через 2 ч' : shortTrend ? 'Тренд на 15 мин' : 'Прогноз'}</span>
             <strong>{mmol(forecastPoint.medianMgDl)}</strong>
             <small><span aria-hidden="true">{forecastDirection.arrow}</span> {shortTrend ? forecastDirection.label : `${Math.round(forecastPresentation.confidence * 100)}%`}</small>
             {shortTrend ? trendWarning && <small>{trendWarning}</small> : (
@@ -104,7 +112,7 @@ export function DashboardView({ snapshot, savedAt, serverNowMs, range, onRangeCh
       </div>
 
       <div className="dashboard-chart-stage">
-        <GlucoseChart snapshot={snapshot} savedAt={savedAt} serverNowMs={serverNowMs} range={range} onRangeChange={onRangeChange} showForecast={showForecast} />
+        <GlucoseChart snapshot={snapshot} savedAt={savedAt} serverNowMs={serverNowMs} range={range} onRangeChange={onRangeChange} showForecast={showForecast} smoothGlucose={smoothGlucose} />
       </div>
     </div>
   )

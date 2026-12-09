@@ -1248,7 +1248,7 @@ public void requestRender() {
     refreshDashboardData();
     }
 
-void refreshDashboardData() {
+public void refreshDashboardData() {
     if(dashboardChrome!=null)
         dashboardChrome.refreshData();
     }

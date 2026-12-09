@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { relativeAge } from './format'
 import { profileContext, profileStorageKey } from './profile'
 import { readingIsStaleAt } from './freshness'
+import { isTrendForecast } from './forecastPresentation'
 import { useInstall } from './hooks/useInstall'
 import { usePwaUpdate } from './hooks/usePwaUpdate'
 import { useTheme } from './hooks/useTheme'
@@ -27,6 +28,23 @@ const FOCUSABLE = [
 ].join(',')
 
 const trendPreference = () => profileStorageKey('juggluco.trend15.enabled')
+const smoothingPreference = () => profileStorageKey('juggluco.smoothing.enabled')
+
+function readFlag(key: string): boolean {
+  try {
+    return localStorage.getItem(key) === 'true'
+  } catch {
+    return false
+  }
+}
+
+function writeFlag(key: string, enabled: boolean) {
+  try {
+    localStorage.setItem(key, String(enabled))
+  } catch {
+    // The toggle still applies for this session when browser storage is unavailable.
+  }
+}
 
 export default function App() {
   const viewer = useViewer()
@@ -35,13 +53,8 @@ export default function App() {
   const update = usePwaUpdate()
   const [panel, setPanel] = useState<AppPanel | null>(null)
   const [range, setRange] = useState<RangeHours>(6)
-  const [trendEnabled, setTrendEnabled] = useState(() => {
-    try {
-      return localStorage.getItem(trendPreference()) === 'true'
-    } catch {
-      return false
-    }
-  })
+  const [trendEnabled, setTrendEnabled] = useState(() => readFlag(trendPreference()))
+  const [smoothingEnabled, setSmoothingEnabled] = useState(() => readFlag(smoothingPreference()))
   const panelRef = useRef<HTMLElement | null>(null)
   const panelWasOpenRef = useRef(false)
   const returnFocusRef = useRef<HTMLElement | null>(null)
@@ -49,11 +62,12 @@ export default function App() {
 
   function changeTrendEnabled(enabled: boolean) {
     setTrendEnabled(enabled)
-    try {
-      localStorage.setItem(trendPreference(), String(enabled))
-    } catch {
-      // The toggle still applies for this session when browser storage is unavailable.
-    }
+    writeFlag(trendPreference(), enabled)
+  }
+
+  function changeSmoothingEnabled(enabled: boolean) {
+    setSmoothingEnabled(enabled)
+    writeFlag(smoothingPreference(), enabled)
   }
 
   const stale = viewer.snapshot ? readingIsStaleAt(viewer.snapshot, viewer.serverNowMs) : false
@@ -226,7 +240,8 @@ export default function App() {
           serverNowMs={viewer.serverNowMs}
           range={range}
           onRangeChange={setRange}
-          showForecast={trendEnabled && snapshot.forecast.modelVersion === 'trend-15-v1'}
+          showForecast={trendEnabled && isTrendForecast(snapshot.forecast.modelVersion)}
+          smoothGlucose={smoothingEnabled}
         />
       </main>
 
@@ -256,6 +271,8 @@ export default function App() {
                   onThemeChange={setTheme}
                   trendEnabled={trendEnabled}
                   onTrendEnabledChange={changeTrendEnabled}
+                  smoothingEnabled={smoothingEnabled}
+                  onSmoothingEnabledChange={changeSmoothingEnabled}
                   accessMode={viewer.accessMode}
                   sessionExpiresAt={viewer.sessionExpiresAt}
                   savedAt={viewer.savedAt}

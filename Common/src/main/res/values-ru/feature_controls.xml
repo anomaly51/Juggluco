@@ -4,5 +4,7 @@
     <string name="feature_controls_summary">Показать или скрыть кнопку «Добавить»</string>
     <string name="feature_controls_intro">Выберите, какие элементы показывать на главном экране. История, показания сахара и сигналы не изменятся.</string>
     <string name="feature_controls_add_button">Кнопка «Добавить»</string>
+    <string name="feature_controls_smoothing">Сглаживание и фильтр помех</string>
+    <string name="feature_controls_smoothing_hint">Убирает на графике резкие скачки датчика за 1–3 минуты. Долгие подъёмы и падения остаются. Сохранённые замеры и тревоги не меняются.</string>
     <string name="feature_controls_add_hint">Включите, чтобы записывать еду и инсулин с главного экрана. По умолчанию выключено.</string>
 </resources>

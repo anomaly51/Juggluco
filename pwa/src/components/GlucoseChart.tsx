@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { smoothReadings } from '../glucoseFilter'
 import type { KeyboardEvent, PointerEvent } from 'react'
 import { mmol, time } from '../format'
 import { forecastPresentationAt } from '../forecastPresentation'
@@ -21,6 +22,7 @@ interface ChartProps {
   range: RangeHours
   onRangeChange: (range: RangeHours) => void
   showForecast?: boolean
+  smoothGlucose?: boolean
 }
 
 interface InspectablePoint {
@@ -162,7 +164,7 @@ function inspectionText(point: InspectablePoint): string {
   return `Измерение в ${time(point.atMs)}: ${mmol(point.valueMgDl!)} ммоль/л.${zone}`
 }
 
-export function GlucoseChart({ snapshot, savedAt, serverNowMs, range, onRangeChange, showForecast = true }: ChartProps) {
+export function GlucoseChart({ snapshot, savedAt, serverNowMs, range, onRangeChange, showForecast = true, smoothGlucose = false }: ChartProps) {
   const titleId = useId()
   const descriptionId = useId()
   const helpId = useId()
@@ -204,9 +206,14 @@ export function GlucoseChart({ snapshot, savedAt, serverNowMs, range, onRangeCha
   const fallbackClientNow = useMemo(() => Date.now(), [snapshot, savedAt])
   const now = serverNowMs ?? effectiveServerNow(snapshot, savedAt, fallbackClientNow)
   const start = now - range * 60 * 60_000
+  // Smooth the whole history first so the window edges keep their neighbours.
+  const history = useMemo(
+    () => (smoothGlucose ? smoothReadings(snapshot.glucoseHistory) : snapshot.glucoseHistory),
+    [snapshot.glucoseHistory, smoothGlucose],
+  )
   const actual = useMemo(
-    () => snapshot.glucoseHistory.filter((point) => point.measuredAtMs >= start && point.measuredAtMs <= now),
-    [snapshot.glucoseHistory, start, now],
+    () => history.filter((point) => point.measuredAtMs >= start && point.measuredAtMs <= now),
+    [history, start, now],
   )
   const forecastPresentation = useMemo(
     () => forecastPresentationAt(snapshot, now, showForecast),

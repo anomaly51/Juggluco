@@ -111,11 +111,23 @@ describe('App public viewer', () => {
     render(<App />)
     expect(screen.queryByText('Тренд на 15 мин')).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Настройки' }))
-    const toggle = screen.getByRole('checkbox', { name: 'Показывать тренд на 15 минут' })
+    const toggle = screen.getByRole('checkbox', { name: 'Показывать прогноз на 2 часа' })
     expect(toggle).not.toBeChecked()
     await user.click(toggle)
     await user.click(screen.getByRole('button', { name: 'Закрыть' }))
     expect(screen.getByText('Тренд на 15 мин')).toBeInTheDocument()
+  })
+
+  it('offers an opt-in chart noise filter', async () => {
+    const user = userEvent.setup()
+    vi.mocked(useViewer).mockReturnValue(publicViewerState())
+    render(<App />)
+    await user.click(screen.getByRole('button', { name: 'Настройки' }))
+    const toggle = screen.getByRole('checkbox', { name: 'Сглаживание и фильтр помех' })
+    expect(toggle).not.toBeChecked()
+    await user.click(toggle)
+    expect(toggle).toBeChecked()
+    expect(Object.values({ ...localStorage })).toContain('true')
   })
 
   it('keeps cached private content behind the splash until access mode is known', () => {

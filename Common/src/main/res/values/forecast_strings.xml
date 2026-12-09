@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="forecast_page_title">Glucose forecast</string>
-    <string name="forecast_trend_toggle">Show the 15-minute trend</string>
-    <string name="forecast_trend_toggle_hint">Extend the glucose chart from the last reading.</string>
+    <string name="forecast_trend_toggle">Show the 2-hour forecast</string>
+    <string name="forecast_trend_toggle_hint">Approximate direction of glucose for 2 hours from the current trend.</string>
     <string name="forecast_chart_reading">Reading</string>
     <string name="forecast_trend_notice">Estimate from recent readings. The direction may change after food or exercise. Not for dosing.</string>
     <string name="forecast_trend_advisory">The recent trend may take glucose outside your target range. Check your current sensor reading.</string>

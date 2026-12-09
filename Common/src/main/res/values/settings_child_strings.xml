@@ -274,7 +274,8 @@
     <string name="settings_category_basics">Essentials</string>
     <string name="settings_forecast_section">Forecast</string>
     <string name="settings_forecast_title">Glucose forecast</string>
-    <string name="settings_forecast_summary">Show the 15-minute trend</string>
+    <string name="settings_forecast_summary">Show the 2-hour forecast</string>
+    <string name="settings_glucose_chart_section">Glucose chart</string>
     <string name="settings_category_alert_rules">Alert rules</string>
     <string name="settings_category_services">Services</string>
     <string name="settings_category_history">Data tools</string>

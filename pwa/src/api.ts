@@ -119,7 +119,7 @@ export async function deleteSession(): Promise<void> {
 }
 
 export async function fetchSnapshot(signal?: AbortSignal): Promise<ViewerSnapshot> {
-  const query = new URLSearchParams({ glucose_limit: '1500', event_limit: '500', forecast_mode: 'trend15' })
+  const query = new URLSearchParams({ glucose_limit: '1500', event_limit: '500', forecast_mode: 'trend120' })
   const response = await fetch(`${viewerEndpoint('snapshot')}?${query}`, {
     method: 'GET',
     credentials: 'include',

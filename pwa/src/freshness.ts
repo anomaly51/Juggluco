@@ -1,5 +1,13 @@
 import type { ViewerSnapshot } from './types'
 
+/** Simple trend continuations served by the backend (not the learned model). */
+export const TREND_MODEL_VERSIONS: readonly string[] = ['trend-15-v1', 'trend-120-v1']
+
+export function isTrendForecast(modelVersion: string | null | undefined): boolean {
+  return modelVersion != null && TREND_MODEL_VERSIONS.includes(modelVersion)
+}
+
+
 export const STALE_MS = 15 * 60_000
 
 export function effectiveServerNow(
@@ -33,7 +41,7 @@ export function forecastIsCurrentAt(snapshot: ViewerSnapshot, serverNowMs: numbe
   const finalPoint = snapshot.forecast.points.at(-1)?.atMs
   if (anchor == null || finalPoint == null) return false
   const anchorAge = serverNowMs - anchor
-  const maxAge = snapshot.forecast.modelVersion === 'trend-15-v1' ? 6 * 60_000 : STALE_MS
+  const maxAge = isTrendForecast(snapshot.forecast.modelVersion) ? 6 * 60_000 : STALE_MS
   return anchorAge >= 0 && anchorAge <= maxAge && finalPoint >= anchor && serverNowMs <= finalPoint
 }
 
