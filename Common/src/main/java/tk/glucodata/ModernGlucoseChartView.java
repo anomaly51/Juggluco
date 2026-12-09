@@ -316,6 +316,12 @@ final class ModernGlucoseChartView extends View {
         }
 
         Viewport nextViewport = readViewport(now);
+        long roomyEndMs = viewEndWithForecastRoom(nextViewport.startMs,
+                nextViewport.endMs, now, nextForecast.graphPoints());
+        if (roomyEndMs != nextViewport.endMs) {
+            nextViewport = new Viewport(nextViewport.startMs,
+                    nextViewport.actualEndMs, roomyEndMs);
+        }
         boolean smoothing = FeatureControls.smoothsGlucose(getContext());
         // The filter needs neighbours just before the visible window.
         long readStartMs = smoothing
@@ -2004,6 +2010,21 @@ final class ModernGlucoseChartView extends View {
             } else high = middle - 1;
         }
         return result;
+    }
+
+    static final long FORECAST_RIGHT_MARGIN_MS = 5L * 60_000L;
+
+    /**
+     * When the chart shows the present, widen it to the right so the whole
+     * trend line fits. History views and empty forecasts are left as they are.
+     */
+    static long viewEndWithForecastRoom(long startMs, long endMs, long nowMs,
+            List<ForecastSnapshot.Point> forecastPoints) {
+        if (forecastPoints == null || forecastPoints.isEmpty()
+                || nowMs < startMs || nowMs > endMs) return endMs;
+        long lastMs = forecastPoints.get(forecastPoints.size() - 1).atMs;
+        if (lastMs <= nowMs) return endMs;
+        return Math.max(endMs, lastMs + FORECAST_RIGHT_MARGIN_MS);
     }
 
     static List<ForecastSnapshot.Point> clippedForecastPoints(

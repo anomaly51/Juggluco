@@ -189,8 +189,9 @@ def current_trend(session: Session, now_ms: int) -> ForecastCurrentResponse:
 
 def _filtered_window(
     rows: list[GlucoseReadingRecord], latest: GlucoseReadingRecord
-) -> list[tuple[int, float]]:
-    """Newest-contiguous readings of the latest sensor without artefacts, oldest first."""
+) -> tuple[list[tuple[int, float]], float | None]:
+    """Newest-contiguous readings of the latest sensor without artefacts, oldest first,
+    and the smoothed glucose at the newest of them."""
     samples: list[tuple[int, float]] = []
     for row in rows:
         if row.sensor_id != latest.sensor_id or row.sensor_generation != latest.sensor_generation:
@@ -208,15 +209,16 @@ def _filtered_window(
         samples.append((at, value))
     samples.reverse()
     if not samples:
-        return []
+        return [], None
     filtered = despike([at for at, _ in samples], [value for _, value in samples])
     # Keep the raw values that agree with the despiked curve: this drops sensor
     # artefacts without the edge lag a one-sided smoothing window would add.
-    return [
+    kept = [
         (at, value)
         for (at, value), smooth in zip(samples, filtered)
         if abs(value - smooth) <= ARTEFACT_DISTANCE_MG_DL
     ]
+    return kept, filtered[-1]
 
 
 def _robust_line(
@@ -299,10 +301,13 @@ def current_long_trend(session: Session, now_ms: int) -> ForecastCurrentResponse
             .limit(120)
         )
     )
-    fit = _robust_line(_filtered_window(rows, latest), anchor)
-    if fit is None:
+    samples, smoothed_now = _filtered_window(rows, latest)
+    fit = _robust_line(samples, anchor)
+    if fit is None or smoothed_now is None:
         return result.model_copy(update={"status": "low_confidence"})
-    slope, level = fit
+    slope, _ = fit
+    # The line continues the smoothed chart: it starts at the smoothed current glucose.
+    level = smoothed_now
     level = max(20.0, min(600.0, level))
     points = []
     for step in range(LONG_STEP, LONG_HORIZON + 1, LONG_STEP):

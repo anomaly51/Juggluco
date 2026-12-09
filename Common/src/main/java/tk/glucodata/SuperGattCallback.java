@@ -287,6 +287,27 @@ static private int low(long tim,notGlucose    sglucose,float gl,float rate,int a
             return;
             }
         glucosealarms.setagealarm(timmsec,showtime);
+        if(!isWearable&&mgdl>0) {
+            // With smoothing on, the number, notification and current
+            // low/high alarms follow the smoothed curve, not single spikes.
+            try {
+                if(Applic.app!=null&&FeatureControls.smoothsGlucose(Applic.app)) {
+                    final var smooth=SmoothedGlucose.forReading(timmsec,(float)mgdl);
+                    if(smooth!=null) {
+                        final float factor=gl/mgdl;
+                        final float shown=smooth.shownMgDl*factor;
+                        alarm=SmoothedGlucose.alarmCode(unifiedPhoneAlarmCode(alarm,false),
+                                shown,smooth.lowCheckMgDl*factor,
+                                Natives.hasalarmlow(),Natives.alarmlow(),
+                                Natives.hasalarmhigh(),Natives.alarmhigh());
+                        gl=shown;
+                        mgdl=Math.round(smooth.shownMgDl);
+                        }
+                    }
+            } catch(Throwable e) {
+                Log.stack(LOG_ID,"smoothing",e);
+                }
+            }
         final long tim = timmsec / 1000L;
         boolean waiting = false;
         var sglucose=new notGlucose(timmsec, String.format(Applic.usedlocale,Notify.pureglucoseformat, gl),  rate,sensorgen);

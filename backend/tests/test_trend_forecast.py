@@ -3,6 +3,8 @@ from uuid import uuid4
 
 import pytest
 
+from app.glucose_filter import despike
+
 MINUTE = 60_000
 TREND = "/v1/forecast/current?mode=trend15"
 
@@ -92,7 +94,8 @@ LONG_TREND = "/v1/forecast/current?mode=trend120"
 
 def test_long_trend_levels_off_over_two_hours(client, auth_headers):
     anchor = int(time.time() * 1_000) - 1_000
-    _upload(client, auth_headers, anchor, [(offset, 120 + 2 * (offset + 15)) for offset in range(-15, 1)])
+    readings = [(offset, 120 + 2 * (offset + 15)) for offset in range(-15, 1)]
+    _upload(client, auth_headers, anchor, readings)
     trend = client.get(LONG_TREND, headers=auth_headers).json()
     assert trend["status"] == "ready"
     assert trend["model_version"] == "trend-120-v1"
@@ -101,9 +104,11 @@ def test_long_trend_levels_off_over_two_hours(client, auth_headers):
     assert [point["at_ms"] for point in points] == [
         anchor + step * MINUTE for step in range(5, 121, 5)
     ]
-    assert trend["based_on_glucose_mg_dl"] == pytest.approx(150, abs=1)
+    # The line starts where the smoothed chart ends.
+    smoothed = despike([offset * MINUTE for offset, _ in readings], [value for _, value in readings])
+    assert trend["based_on_glucose_mg_dl"] == pytest.approx(smoothed[-1], abs=0.01)
     # Damped: about +30 mg/dL instead of +240 from a straight line.
-    assert 175 < points[-1]["median_mg_dl"] < 185
+    assert 25 < points[-1]["median_mg_dl"] - smoothed[-1] < 35
     assert points[-1]["median_mg_dl"] - points[-2]["median_mg_dl"] < 1
     for point in points:
         assert point["low_mg_dl"] <= point["median_mg_dl"] <= point["high_mg_dl"]

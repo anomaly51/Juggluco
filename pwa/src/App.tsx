@@ -30,11 +30,12 @@ const FOCUSABLE = [
 const trendPreference = () => profileStorageKey('juggluco.trend15.enabled')
 const smoothingPreference = () => profileStorageKey('juggluco.smoothing.enabled')
 
-function readFlag(key: string): boolean {
+function readFlag(key: string, fallback = false): boolean {
   try {
-    return localStorage.getItem(key) === 'true'
+    const stored = localStorage.getItem(key)
+    return stored === null ? fallback : stored === 'true'
   } catch {
-    return false
+    return fallback
   }
 }
 
@@ -53,7 +54,7 @@ export default function App() {
   const update = usePwaUpdate()
   const [panel, setPanel] = useState<AppPanel | null>(null)
   const [range, setRange] = useState<RangeHours>(6)
-  const [trendEnabled, setTrendEnabled] = useState(() => readFlag(trendPreference()))
+  const [trendEnabled, setTrendEnabled] = useState(() => readFlag(trendPreference(), true))
   const [smoothingEnabled, setSmoothingEnabled] = useState(() => readFlag(smoothingPreference()))
   const panelRef = useRef<HTMLElement | null>(null)
   const panelWasOpenRef = useRef(false)

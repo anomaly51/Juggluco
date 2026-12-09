@@ -65,3 +65,18 @@ export function smoothReadings(readings: readonly GlucoseReading[]): GlucoseRead
     glucoseMgDl: Math.round(filtered[index] * 10) / 10,
   }))
 }
+
+const CURRENT_HISTORY_MS = 20 * 60_000
+
+/** The current reading with the value the smoothed chart ends at. */
+export function smoothedCurrent(
+  history: readonly GlucoseReading[],
+  current: GlucoseReading,
+): GlucoseReading {
+  const recent = history.filter((reading) =>
+    reading.measuredAtMs >= current.measuredAtMs - CURRENT_HISTORY_MS
+    && reading.measuredAtMs < current.measuredAtMs)
+  const smoothed = smoothReadings([...recent, current])
+  const last = smoothed.at(-1)
+  return last && smoothed.length >= 3 ? { ...current, glucoseMgDl: last.glucoseMgDl } : current
+}

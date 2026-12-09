@@ -33,20 +33,13 @@ public class FeatureControlsTest {
                 Context.MODE_PRIVATE).edit().clear().commit();
     }
 
-    @Test public void chartFollowsExplicitAlertOptInUntilVisibilityIsSet() {
-        PredictiveAlertPreferences alerts = new PredictiveAlertPreferences(context);
-        assertFalse(FeatureControls.showsTrend(context));
-
-        alerts.setDirectionEnabled(false, true);
+    @Test public void trendIsShownByDefaultUntilTheUserTurnsItOff() {
+        assertTrue(FeatureControls.showsTrend(context));
         SwitchCompat trend = findSwitch(FeatureControls.trendSetting(context, () -> {}));
         assertTrue(trend.isChecked());
         trend.performClick();
         assertFalse(FeatureControls.showsTrend(context));
-        assertTrue(alerts.snapshot().enabled);
-
         trend.performClick();
-        assertTrue(FeatureControls.showsTrend(context));
-        alerts.setDirectionEnabled(false, false);
         assertTrue(FeatureControls.showsTrend(context));
     }
 

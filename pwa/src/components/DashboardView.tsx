@@ -1,5 +1,6 @@
 import { dateTime, mmol, relativeAge, trend } from '../format'
 import { forecastHorizonLabel, forecastPresentationAt, isTrendForecast } from '../forecastPresentation'
+import { smoothedCurrent } from '../glucoseFilter'
 import type { RangeHours, ViewerSnapshot } from '../types'
 import { GlucoseChart } from './GlucoseChart'
 import { Icon } from './Icon'
@@ -21,7 +22,8 @@ function glucoseState(value: number, low: number, high: number) {
 }
 
 export function DashboardView({ snapshot, savedAt, serverNowMs, range, onRangeChange, showForecast = true, smoothGlucose = false }: DashboardProps) {
-  const current = snapshot.currentGlucose ?? snapshot.glucoseHistory.at(-1) ?? null
+  const latest = snapshot.currentGlucose ?? snapshot.glucoseHistory.at(-1) ?? null
+  const current = latest && smoothGlucose ? smoothedCurrent(snapshot.glucoseHistory, latest) : latest
   const readingTrend = current ? trend(current) : null
   const state = current
     ? glucoseState(current.glucoseMgDl, snapshot.targetRange.lowMgDl, snapshot.targetRange.highMgDl)

@@ -26,13 +26,8 @@ public final class FeatureControls {
     }
 
     static boolean showsTrend(Context context) {
-        SharedPreferences settings = preferences(context);
-        if (settings.contains(TREND_ENABLED)) {
-            return settings.getBoolean(TREND_ENABLED, false);
-        }
-        // An explicit alert opt-in also makes its trend visible until the
-        // user chooses a separate visibility setting for the chart.
-        return PredictiveAlertPreferences.trendAlertsEnabled(context);
+        // Shown by default; an explicit choice in settings always wins.
+        return preferences(context).getBoolean(TREND_ENABLED, true);
     }
 
     static void setShowsTrend(Context context, boolean enabled) {

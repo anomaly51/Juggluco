@@ -12,6 +12,30 @@ import org.junit.Test;
 /** Forecast and activity semantics must not be altered by visual migration. */
 public class ModernGlucoseChartForecastTest {
     @Test
+    public void liveChartWidensToFitTheTwoHourTrend() {
+        long now = 1_000_000_000L;
+        long hour = 3_600_000L;
+        List<ForecastSnapshot.Point> trend = Arrays.asList(
+                point(now + 5L * 60_000L, 120f, 110f, 130f),
+                point(now + 2L * hour, 150f, 100f, 200f));
+        // Native view: now at 80% of an 8-hour window, 1.6 h of room.
+        long start = now - 6L * hour - 24L * 60_000L;
+        long end = now + 96L * 60_000L;
+        assertEquals(now + 2L * hour + 5L * 60_000L,
+                ModernGlucoseChartView.viewEndWithForecastRoom(
+                        start, end, now, trend));
+        // Enough room already, browsing history, or no trend: unchanged.
+        assertEquals(now + 3L * hour,
+                ModernGlucoseChartView.viewEndWithForecastRoom(
+                        start, now + 3L * hour, now, trend));
+        assertEquals(now - 2L * hour,
+                ModernGlucoseChartView.viewEndWithForecastRoom(
+                        now - 8L * hour, now - 2L * hour, now, trend));
+        assertEquals(end, ModernGlucoseChartView.viewEndWithForecastRoom(
+                start, end, now, Collections.emptyList()));
+    }
+
+    @Test
     public void shortTrendConnectsToLastReadingEvenBeforeFirstPredictedPoint() {
         long anchor = 1_800_000_000_000L;
         long minute = 60_000L;

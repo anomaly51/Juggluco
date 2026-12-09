@@ -576,6 +576,21 @@ final class DashboardChrome {
         showReadingState(glucose);
     }
 
+    /** The smoothed current value when the user turned smoothing on. */
+    private String smoothedValue(String rawValue, long readingAtMs) {
+        if (root == null || !FeatureControls.smoothsGlucose(root.getContext())) {
+            return rawValue;
+        }
+        try {
+            SmoothedGlucose.Current smooth =
+                    SmoothedGlucose.forReading(readingAtMs, Float.NaN);
+            return smooth == null ? rawValue
+                    : SmoothedGlucose.format(smooth.shownMgDl, Natives.getunit());
+        } catch (Throwable error) {
+            return rawValue;
+        }
+    }
+
     private void showReadingState(strGlucose glucose) {
         setGraphPreviewEnabled(false);
         long readingAtMs = glucose.time > Long.MAX_VALUE / 1_000L
@@ -590,9 +605,11 @@ final class DashboardChrome {
         if (newSample || averageReadingIntervalMs <= 0L) {
             refreshReadingCadence();
         }
-        heroValue.setText(glucose.value);
+        String shownValue = smoothedValue(glucose.value, readingAtMs);
+        latestReadingValue = shownValue;
+        heroValue.setText(shownValue);
         heroUnit.setText(readUnitLabel());
-        int readingRange = applyReadingRangeColor(glucose.value);
+        int readingRange = applyReadingRangeColor(shownValue);
         updateReadingRangeState(readingRange);
 
         String trendName = readTrendName(glucose.rate);

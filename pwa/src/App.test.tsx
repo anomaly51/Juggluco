@@ -97,7 +97,7 @@ describe('App public viewer', () => {
     expect(screen.getByText('NovoRapid')).toBeInTheDocument()
   })
 
-  it('keeps the new forecast hidden until the viewer opts in', async () => {
+  it('shows the forecast by default and lets the viewer hide it', async () => {
     const user = userEvent.setup()
     const state = publicViewerState()
     const snapshot = state.snapshot!
@@ -109,13 +109,13 @@ describe('App public viewer', () => {
       },
     })
     render(<App />)
-    expect(screen.queryByText('Тренд на 15 мин')).not.toBeInTheDocument()
+    expect(screen.getByText('Тренд на 15 мин')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Настройки' }))
     const toggle = screen.getByRole('checkbox', { name: 'Показывать прогноз на 2 часа' })
-    expect(toggle).not.toBeChecked()
+    expect(toggle).toBeChecked()
     await user.click(toggle)
     await user.click(screen.getByRole('button', { name: 'Закрыть' }))
-    expect(screen.getByText('Тренд на 15 мин')).toBeInTheDocument()
+    expect(screen.queryByText('Тренд на 15 мин')).not.toBeInTheDocument()
   })
 
   it('offers an opt-in chart noise filter', async () => {
