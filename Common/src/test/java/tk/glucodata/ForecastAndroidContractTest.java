@@ -1049,14 +1049,15 @@ public class ForecastAndroidContractTest {
         assertTrue(liveSync.contains("nearestNativeReading(measuredAtMs)"));
         assertTrue(liveSync.contains("LIVE_NATIVE_MATCH_TOLERANCE_MS"));
         assertFalse(liveSync.contains("ForecastReading.live"));
-        assertTrue(liveSync.contains("activeSensorCount() > 1"));
+        // Two worn sensors must never stop the live upload (24.12.2026).
+        assertFalse(liveSync.contains("activeSensorCount()"));
         assertTrue(liveSync.contains(
                 "uploadReadings(Collections.singletonList(reading))"));
         assertFalse(liveSync.contains("uploadReadings(" +
                 "Collections.singletonList(reading),"));
         assertTrue(repository.contains("HISTORY_QUERY_SIZE"));
         assertTrue(repository.contains(
-                "api.uploadReadings(upload.readings, upload.complete)"));
+                "boolean complete = upload.complete && !truncated"));
         assertTrue(repository.contains("void showDebugPreview"));
         String preview = between(repository, "void showDebugPreview",
                 "void restoreGraphProjection");

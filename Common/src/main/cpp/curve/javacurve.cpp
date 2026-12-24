@@ -511,20 +511,21 @@ extern "C" JNIEXPORT void JNICALL fromjava(
  replaceForecastActivities(std::move(activities));
  }
 
-extern "C" JNIEXPORT jlongArray JNICALL fromjava(forecastReadings)(JNIEnv* env,
-        jclass obj,jlong afterMs,jint requestedLimit) {
- struct Reading {
-     uint32_t time;
-     int32_t mgdl;
-     float rate;
-     int sensorIndex;
- };
- const int limit=std::clamp<int>(requestedLimit,0,20'000);
- if(limit==0||!sensors)
-     return env->NewLongArray(0);
+namespace {
+struct ForecastPollRow {
+    uint32_t time;
+    int32_t mgdl;
+    float rate;
+    int sensorIndex;
+};
+
+/** Actual polls after `afterMs`, by time and then by sensor index. */
+static std::vector<ForecastPollRow> forecastPollRows(const jlong afterMs) {
+ std::vector<ForecastPollRow> readings;
+ if(!sensors)
+     return readings;
  const uint64_t after=afterMs>0?static_cast<uint64_t>(afterMs):0ULL;
  const uint32_t latestActual=static_cast<uint32_t>(time(nullptr))+60U;
- std::vector<Reading> readings;
  for(int sensorIndex=0;sensorIndex<=sensors->last();++sensorIndex) {
      const SensorGlucoseData *sensor=sensors->getSensorData(sensorIndex);
      if(!sensor)
@@ -545,15 +546,42 @@ extern "C" JNIEXPORT jlongArray JNICALL fromjava(forecastReadings)(JNIEnv* env,
          readings.push_back({poll.t,poll.g,poll.getchange(),sensorIndex});
          }
      }
- std::stable_sort(readings.begin(),readings.end(),[](const Reading &left,
-                                                      const Reading &right) {
+ std::stable_sort(readings.begin(),readings.end(),[](const ForecastPollRow &left,
+                                                      const ForecastPollRow &right) {
      if(left.time!=right.time)
          return left.time<right.time;
      return left.sensorIndex<right.sensorIndex;
  });
- std::vector<Reading> unique;
+ return readings;
+ }
+
+static void appendForecastPollRow(std::vector<jlong> &flat,
+                                  const ForecastPollRow &reading) {
+ uint32_t rateBits=0U;
+ static_assert(sizeof(rateBits)==sizeof(reading.rate));
+ std::memcpy(&rateBits,&reading.rate,sizeof(rateBits));
+ flat.push_back(static_cast<jlong>(reading.time)*1000LL);
+ flat.push_back(static_cast<jlong>(reading.mgdl));
+ flat.push_back(static_cast<jlong>(static_cast<uint64_t>(rateBits)));
+ }
+
+static jlongArray newLongArray(JNIEnv *env,const std::vector<jlong> &flat) {
+ jlongArray result=env->NewLongArray(static_cast<jsize>(flat.size()));
+ if(result&&!flat.empty())
+     env->SetLongArrayRegion(result,0,static_cast<jsize>(flat.size()),flat.data());
+ return result;
+ }
+}
+
+extern "C" JNIEXPORT jlongArray JNICALL fromjava(forecastReadings)(JNIEnv* env,
+        jclass obj,jlong afterMs,jint requestedLimit) {
+ const int limit=std::clamp<int>(requestedLimit,0,20'000);
+ if(limit==0||!sensors)
+     return env->NewLongArray(0);
+ const auto readings=forecastPollRows(afterMs);
+ std::vector<ForecastPollRow> unique;
  unique.reserve(readings.size());
- for(const Reading &reading:readings) {
+ for(const ForecastPollRow &reading:readings) {
      if(!unique.empty()&&unique.back().time==reading.time)
          unique.back()=reading;
      else
@@ -567,18 +595,28 @@ extern "C" JNIEXPORT jlongArray JNICALL fromjava(forecastReadings)(JNIEnv* env,
 
  std::vector<jlong> flat;
  flat.reserve(unique.size()*3U);
- for(const Reading &reading:unique) {
-     uint32_t rateBits=0U;
-     static_assert(sizeof(rateBits)==sizeof(reading.rate));
-     std::memcpy(&rateBits,&reading.rate,sizeof(rateBits));
-     flat.push_back(static_cast<jlong>(reading.time)*1000LL);
-     flat.push_back(static_cast<jlong>(reading.mgdl));
-     flat.push_back(static_cast<jlong>(static_cast<uint64_t>(rateBits)));
+ for(const ForecastPollRow &reading:unique)
+     appendForecastPollRow(flat,reading);
+ return newLongArray(env,flat);
+ }
+
+/** Same polls with their sensor index, so the uploader can follow one sensor
+ * while two are worn. Earliest rows first, like forecastReadings. */
+extern "C" JNIEXPORT jlongArray JNICALL fromjava(sensorReadings)(JNIEnv* env,
+        jclass obj,jlong afterMs,jint requestedLimit) {
+ const int limit=std::clamp<int>(requestedLimit,0,20'000);
+ if(limit==0||!sensors)
+     return env->NewLongArray(0);
+ auto readings=forecastPollRows(afterMs);
+ if(readings.size()>static_cast<size_t>(limit))
+     readings.resize(static_cast<size_t>(limit));
+ std::vector<jlong> flat;
+ flat.reserve(readings.size()*4U);
+ for(const ForecastPollRow &reading:readings) {
+     appendForecastPollRow(flat,reading);
+     flat.push_back(static_cast<jlong>(reading.sensorIndex));
      }
- jlongArray result=env->NewLongArray(static_cast<jsize>(flat.size()));
- if(result&&!flat.empty())
-     env->SetLongArrayRegion(result,0,static_cast<jsize>(flat.size()),flat.data());
- return result;
+ return newLongArray(env,flat);
  }
 
 namespace {

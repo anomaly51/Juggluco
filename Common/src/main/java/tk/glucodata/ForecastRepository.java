@@ -37,7 +37,8 @@ final class ForecastRepository {
     private static final long INITIAL_HISTORY_WINDOW_MS =
             45L * 24L * 60L * 60L * 1000L;
     private static final int HISTORY_BATCH_SIZE = 1_000;
-    private static final int HISTORY_QUERY_SIZE = HISTORY_BATCH_SIZE + 1;
+    // Room for two sensors reporting side by side plus the one-row lookahead.
+    private static final int HISTORY_QUERY_SIZE = 2 * HISTORY_BATCH_SIZE + 64;
     private static final int MAX_HISTORY_BATCHES_PER_PASS = 16;
     private static final long OVERLAP_STABILITY_MS = 6L * 60L * 1000L;
     private static final long PASS_THROTTLE_MS = 15_000L;
@@ -49,7 +50,7 @@ final class ForecastRepository {
     private static final long LIVE_RETRY_BASE_MS = 1_000L;
     private static final long LIVE_RETRY_MAX_MS = 60_000L;
     private static final long LIVE_NATIVE_MATCH_TOLERANCE_MS = 2_000L;
-    private static final int LIVE_NATIVE_QUERY_SIZE = 8;
+    private static final int LIVE_NATIVE_QUERY_SIZE = 256;
 
     interface Listener {
         void onForecastStateChanged(State state);
@@ -164,6 +165,8 @@ final class ForecastRepository {
     private static long liveScheduledAtElapsedMs = Long.MAX_VALUE;
     private static long liveScheduleToken;
     private static boolean liveDrainRunning;
+    /** Elapsed time before which a live upload does not start a catch-up. */
+    private static final AtomicLong CATCH_UP_NOT_BEFORE_MS = new AtomicLong();
 
     private final Context application;
     private final SharedPreferences preferences;
@@ -459,6 +462,7 @@ final class ForecastRepository {
             return 0L;
         }
         repository.scheduleLiveForecastFetch(uploaded);
+        repository.catchUpHistory(uploaded, identity, measuredAtMs);
         return retryImmediately[0] ? 0L : -1L;
     }
 
@@ -553,19 +557,13 @@ final class ForecastRepository {
         final long successVersionAtStart = forecastPublicationSequence.get();
         final ForecastApiClient api;
         try {
-            // During a sensor handover the native timestamp winner can change
-            // from the older sensor to the newer one. Let history publish the
-            // stabilized winner instead of racing two live payloads under the
-            // same immutable cgm-{timestamp} identity.
-            if (activeSensorCount() > 1) {
-                invalidateForUnresolvedReading(generation, measuredAtMs);
-                return null;
-            }
             // doglucose() can expose a display-calibrated value. The backend
             // identity must instead use the immutable raw sample that history
             // backfill will send later. If native storage has not committed a
             // nearby canonical row yet, keep the pending timestamp for a
             // retry rather than uploading a conflicting fallback.
+            // With two sensors worn this is the newer sensor's row, so a
+            // sensor change never stops the live upload.
             ForecastReading reading = nearestNativeReading(measuredAtMs);
             if (reading == null) {
                 invalidateForUnresolvedReading(generation, measuredAtMs);
@@ -575,6 +573,8 @@ final class ForecastRepository {
             api = client(identity);
             api.uploadReadings(Collections.singletonList(reading));
         } catch (Exception error) {
+            // The first upload after an outage also sends what was missed.
+            CATCH_UP_NOT_BEFORE_MS.set(0L);
             publishLiveError(generation, successVersionAtStart, error);
             return null;
         }
@@ -611,17 +611,30 @@ final class ForecastRepository {
             // actual native timestamp rather than inventing Java precision.
             long afterMs = Math.max(0L, measuredAtMs
                     - LIVE_NATIVE_MATCH_TOLERANCE_MS - 1L);
-            raw = Natives.forecastReadings(afterMs, LIVE_NATIVE_QUERY_SIZE);
+            raw = UploadReadings.read(afterMs - UploadReadings.OWNERSHIP_MS,
+                    LIVE_NATIVE_QUERY_SIZE).triples;
         } catch (UnsatisfiedLinkError error) {
             return null;
         }
-        return nearestReading(decodeNativeReadings(raw), measuredAtMs,
+        ArrayList<ForecastReading> readings = decodeNativeReadings(raw);
+        ForecastReading nearest = nearestReading(readings, measuredAtMs,
                 LIVE_NATIVE_MATCH_TOLERANCE_MS);
+        if (nearest != null || readings.isEmpty()
+                || !hasNativeRow(measuredAtMs)) return nearest;
+        // The callback came from the older of two worn sensors. Its row is not
+        // uploaded; repeating the newer sensor's latest row is idempotent.
+        return readings.get(readings.size() - 1);
+    }
+
+    private static boolean hasNativeRow(long measuredAtMs) {
+        long[] raw = Natives.forecastReadings(Math.max(0L, measuredAtMs
+                - LIVE_NATIVE_MATCH_TOLERANCE_MS - 1L), 1);
+        return raw != null && raw.length >= 3 && Math.abs(raw[0]
+                - measuredAtMs) <= LIVE_NATIVE_MATCH_TOLERANCE_MS;
     }
 
     /**
-     * Sensor overlap or a not-yet-committed immutable row makes the current
-     * sample ambiguous. Clear delivery immediately and erect an anchor barrier
+     * A not-yet-committed immutable row makes the current sample ambiguous. Clear delivery immediately and erect an anchor barrier
      * so an older in-flight /current response cannot restore it.
      */
     private void invalidateForUnresolvedReading(long generation,
@@ -714,6 +727,42 @@ final class ForecastRepository {
         });
     }
 
+    /**
+     * The live upload only carries the newest reading. When the stored history
+     * cursor has fallen behind, sends the rest in the background, so a gap is
+     * filled without opening the app.
+     */
+    private void catchUpHistory(LiveUpload uploaded,
+            IntakeRepository.BackendIdentity identity, long measuredAtMs) {
+        long now = SystemClock.elapsedRealtime();
+        if (!UploadReadings.catchUpDue(
+                historyCursor(uploaded.generation, identity), measuredAtMs,
+                now, CATCH_UP_NOT_BEFORE_MS.get())) return;
+        CATCH_UP_NOT_BEFORE_MS.set(now + UploadReadings.CATCH_UP_INTERVAL_MS);
+        try {
+            executor.execute(() -> {
+                if (uploaded.generation != configurationGeneration) return;
+                PowerManager.WakeLock wakeLock = acquireLiveWakeLock(
+                        application, "Juggluco::ForecastHistory",
+                        LIVE_WAKE_LOCK_TIMEOUT_MS);
+                try {
+                    uploadNativeHistory(uploaded.api, uploaded.generation,
+                            identity);
+                } catch (Exception error) {
+                    if (Log.doLog) Log.e("ForecastRepository",
+                            "history catch-up postponed: "
+                                    + error.getClass().getSimpleName());
+                } finally {
+                    releaseLiveWakeLock(wakeLock);
+                }
+            });
+        } catch (RuntimeException error) {
+            if (Log.doLog) Log.e("ForecastRepository",
+                    "history catch-up skipped: "
+                            + error.getClass().getSimpleName());
+        }
+    }
+
     private void uploadNativeHistory(ForecastApiClient api, long generation,
             IntakeRepository.BackendIdentity identity) throws Exception {
         ForecastModelStatus initialRemote = api.forecastStatus();
@@ -726,8 +775,12 @@ final class ForecastRepository {
         for (int batch = 0; batch < MAX_HISTORY_BATCHES_PER_PASS; batch++) {
             if (generation != configurationGeneration) return;
             final long[] raw;
+            final boolean truncated;
             try {
-                raw = Natives.forecastReadings(afterMs, HISTORY_QUERY_SIZE);
+                UploadReadings.Selection selection = UploadReadings.read(
+                        afterMs, HISTORY_QUERY_SIZE);
+                raw = selection.triples;
+                truncated = selection.truncated;
             } catch (UnsatisfiedLinkError error) {
                 return;
             }
@@ -752,7 +805,7 @@ final class ForecastRepository {
                 }
                 // An empty JNI result can be transient while native sensor
                 // state is loading, so it is never a training boundary. The
-                // 1001-row lookahead below proves exact-multiple completion
+                // one-row lookahead below proves exact-multiple completion
                 // on the preceding non-empty batch without relying on empty.
                 return;
             }
@@ -761,11 +814,14 @@ final class ForecastRepository {
             HistoryUpload upload = prepareHistoryUpload(raw, afterMs,
                     cutoffMs);
             if (!upload.hasStableRows || upload.cursorMs <= afterMs) return;
-            api.uploadReadings(upload.readings, upload.complete);
+            // A full native page is never the end of history, even when the
+            // chosen sensor filled less than one batch of it.
+            boolean complete = upload.complete && !truncated;
+            api.uploadReadings(upload.readings, complete);
             if (generation != configurationGeneration) return;
             afterMs = upload.cursorMs;
             storeHistoryCursor(generation, identity, afterMs);
-            if (upload.complete) return;
+            if (complete) return;
         }
     }
 

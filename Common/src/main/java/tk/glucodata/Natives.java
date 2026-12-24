@@ -107,6 +107,12 @@ public static native boolean hasBluetooth(byte[] sensorident,byte[] patchinfo);
       */
      public static native long[] forecastReadings(long afterMs,int limit);
      /**
+      * The same polls from every sensor as flat quadruples:
+      * [timestampMs, mgDl, rateBits, sensorIndex]. Rows are chronological and,
+      * within one second, ordered by sensor index (a newer sensor is higher).
+      */
+     public static native long[] sensorReadings(long afterMs,int limit);
+     /**
       * Returns the enabled glucose presentation layers for an inclusive time
       * window, plus at most one real reading immediately before and after it.
       * Rows are chronological flat quintuples:
