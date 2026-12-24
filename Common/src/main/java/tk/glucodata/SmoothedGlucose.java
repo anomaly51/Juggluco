@@ -13,7 +13,7 @@ final class SmoothedGlucose {
     static final long HISTORY_MS = 20L * 60_000L;
     static final long MAX_GAP_MS = 6L * 60_000L;
     static final long SAME_READING_MS = 30_000L;
-    private static final int QUERY_LIMIT = 96;
+    private static final int QUERY_LIMIT = 256;
 
     private SmoothedGlucose() {}
 
@@ -61,8 +61,8 @@ final class SmoothedGlucose {
     static Current forReading(long atMs, float mgDl) {
         final long[] raw;
         try {
-            raw = Natives.forecastReadings(
-                    Math.max(0L, atMs - HISTORY_MS - 1L), QUERY_LIMIT);
+            raw = UploadReadings.read(
+                    Math.max(0L, atMs - HISTORY_MS - 1L), QUERY_LIMIT).triples;
         } catch (Throwable error) {
             return null;
         }

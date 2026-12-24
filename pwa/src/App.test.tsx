@@ -97,8 +97,9 @@ describe('App public viewer', () => {
     expect(screen.getByText('NovoRapid')).toBeInTheDocument()
   })
 
-  it('shows the forecast by default and lets the viewer hide it', async () => {
+  it('always shows the forecast, even if it was hidden before', async () => {
     const user = userEvent.setup()
+    localStorage.setItem('juggluco.trend15.enabled', 'false')
     const state = publicViewerState()
     const snapshot = state.snapshot!
     vi.mocked(useViewer).mockReturnValue({
@@ -111,11 +112,7 @@ describe('App public viewer', () => {
     render(<App />)
     expect(screen.getByText('Тренд на 15 мин')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Настройки' }))
-    const toggle = screen.getByRole('checkbox', { name: 'Показывать прогноз на 6 часов' })
-    expect(toggle).toBeChecked()
-    await user.click(toggle)
-    await user.click(screen.getByRole('button', { name: 'Закрыть' }))
-    expect(screen.queryByText('Тренд на 15 мин')).not.toBeInTheDocument()
+    expect(screen.queryByRole('checkbox', { name: /прогноз/i })).not.toBeInTheDocument()
   })
 
   it('offers an opt-in chart noise filter', async () => {

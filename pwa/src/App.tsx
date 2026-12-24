@@ -27,15 +27,14 @@ const FOCUSABLE = [
   '[tabindex]:not([tabindex="-1"])',
 ].join(',')
 
-const trendPreference = () => profileStorageKey('juggluco.trend15.enabled')
 const smoothingPreference = () => profileStorageKey('juggluco.smoothing.enabled')
 
-function readFlag(key: string, fallback = false): boolean {
+function readFlag(key: string): boolean {
   try {
     const stored = localStorage.getItem(key)
-    return stored === null ? fallback : stored === 'true'
+    return stored === 'true'
   } catch {
-    return fallback
+    return false
   }
 }
 
@@ -54,17 +53,11 @@ export default function App() {
   const update = usePwaUpdate()
   const [panel, setPanel] = useState<AppPanel | null>(null)
   const [range, setRange] = useState<RangeHours>(6)
-  const [trendEnabled, setTrendEnabled] = useState(() => readFlag(trendPreference(), true))
   const [smoothingEnabled, setSmoothingEnabled] = useState(() => readFlag(smoothingPreference()))
   const panelRef = useRef<HTMLElement | null>(null)
   const panelWasOpenRef = useRef(false)
   const returnFocusRef = useRef<HTMLElement | null>(null)
   const publicViewer = viewer.accessMode === 'public'
-
-  function changeTrendEnabled(enabled: boolean) {
-    setTrendEnabled(enabled)
-    writeFlag(trendPreference(), enabled)
-  }
 
   function changeSmoothingEnabled(enabled: boolean) {
     setSmoothingEnabled(enabled)
@@ -241,7 +234,7 @@ export default function App() {
           serverNowMs={viewer.serverNowMs}
           range={range}
           onRangeChange={setRange}
-          showForecast={trendEnabled && isTrendForecast(snapshot.forecast.modelVersion)}
+          showForecast={isTrendForecast(snapshot.forecast.modelVersion)}
           smoothGlucose={smoothingEnabled}
         />
       </main>
@@ -270,8 +263,6 @@ export default function App() {
                 <SettingsView
                   theme={theme}
                   onThemeChange={setTheme}
-                  trendEnabled={trendEnabled}
-                  onTrendEnabledChange={changeTrendEnabled}
                   smoothingEnabled={smoothingEnabled}
                   onSmoothingEnabledChange={changeSmoothingEnabled}
                   accessMode={viewer.accessMode}

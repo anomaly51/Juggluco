@@ -33,16 +33,6 @@ public class FeatureControlsTest {
                 Context.MODE_PRIVATE).edit().clear().commit();
     }
 
-    @Test public void trendIsShownByDefaultUntilTheUserTurnsItOff() {
-        assertTrue(FeatureControls.showsTrend(context));
-        SwitchCompat trend = findSwitch(FeatureControls.trendSetting(context, () -> {}));
-        assertTrue(trend.isChecked());
-        trend.performClick();
-        assertFalse(FeatureControls.showsTrend(context));
-        trend.performClick();
-        assertTrue(FeatureControls.showsTrend(context));
-    }
-
     @Test public void smoothingIsOptInAndToggles() {
         assertFalse(FeatureControls.smoothsGlucose(context));
         int[] changes={0};

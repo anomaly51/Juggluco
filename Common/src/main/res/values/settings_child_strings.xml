@@ -274,7 +274,7 @@
     <string name="settings_category_basics">Essentials</string>
     <string name="settings_forecast_section">Forecast</string>
     <string name="settings_forecast_title">Glucose forecast</string>
-    <string name="settings_forecast_summary">Show the 6-hour forecast</string>
+    <string name="settings_forecast_summary">Where glucose is roughly heading over 6 hours</string>
     <string name="settings_glucose_chart_section">Glucose chart</string>
     <string name="settings_category_alert_rules">Alert rules</string>
     <string name="settings_category_services">Services</string>

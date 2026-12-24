@@ -17,7 +17,6 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
-import androidx.appcompat.widget.SwitchCompat;
 import androidx.core.content.ContextCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
@@ -122,15 +121,6 @@ final class ForecastDetailsPage {
         modelBody = root.findViewById(R.id.forecast_details_model_body);
         modelChevron = root.findViewById(R.id.forecast_details_model_chevron);
 
-        View outlookCard = root.findViewById(R.id.forecast_details_outlook_card);
-        SwitchCompat trendSwitch = root.findViewById(R.id.forecast_trend_switch);
-        trendSwitch.setChecked(FeatureControls.showsTrend(activity));
-        outlookCard.setVisibility(trendSwitch.isChecked() ? VISIBLE : GONE);
-        trendSwitch.setOnCheckedChangeListener((view, enabled) -> {
-            FeatureControls.setShowsTrend(activity, enabled);
-            outlookCard.setVisibility(enabled ? VISIBLE : GONE);
-            repository.onTrendVisibilityChanged();
-        });
         ((View) confidence.getParent()).setVisibility(GONE);
         root.findViewById(R.id.forecast_details_factors_card).setVisibility(GONE);
         root.findViewById(R.id.forecast_details_model_card).setVisibility(GONE);

@@ -7,8 +7,6 @@ import { Icon } from './Icon'
 interface SettingsProps {
   theme: ThemeMode
   onThemeChange: (theme: ThemeMode) => void
-  trendEnabled?: boolean
-  onTrendEnabledChange?: (enabled: boolean) => void
   smoothingEnabled?: boolean
   onSmoothingEnabledChange?: (enabled: boolean) => void
   accessMode: ViewerAccessMode
@@ -28,8 +26,6 @@ interface SettingsProps {
 export function SettingsView({
   theme,
   onThemeChange,
-  trendEnabled = false,
-  onTrendEnabledChange,
   smoothingEnabled = false,
   onSmoothingEnabledChange,
   accessMode,
@@ -123,21 +119,6 @@ export function SettingsView({
         <p className="settings-hint">
           Убирает резкие скачки датчика за 1–3 минуты. Текущий сахар и график показываются по сглаженной кривой. Записанные данные не меняются.
         </p>
-      </section>
-
-      <section className="settings-section" aria-labelledby="trend-heading">
-        <div className="settings-section-heading">
-          <Icon name="activity" size={20} />
-          <h3 id="trend-heading">Прогноз глюкозы</h3>
-        </div>
-        <label>
-          <input
-            type="checkbox"
-            checked={trendEnabled}
-            onChange={(event) => onTrendEnabledChange?.(event.currentTarget.checked)}
-          />
-          {' '}Показывать прогноз на 6 часов
-        </label>
       </section>
 
       <section className="settings-section" aria-labelledby="install-heading">

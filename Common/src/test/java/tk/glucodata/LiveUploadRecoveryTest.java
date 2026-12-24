@@ -96,6 +96,21 @@ public class LiveUploadRecoveryTest {
         }
     }
 
+    @Test
+    public void smoothedCurrentValueIgnoresTheOlderSensor() {
+        long now = 1_800_000_000_000L;
+        ShadowNatives.ROWS.clear();
+        for (int minute = 10; minute >= 0; minute--) {
+            long at = now - minute * MINUTE;
+            ShadowNatives.ROWS.add(new long[] {at - 20_000L, 50, 0, OLD});
+            ShadowNatives.ROWS.add(new long[] {at, 160, 0, NEW});
+        }
+        assertEquals(160f,
+                SmoothedGlucose.forReading(now, Float.NaN).shownMgDl, 0.5f);
+        assertEquals(160f, SmoothedGlucose.forReading(now, 160f).shownMgDl,
+                0.5f);
+    }
+
     /** Minimal HTTP backend that stores readings by timestamp. */
     private static final class Backend implements AutoCloseable {
         final ServerSocket socket;

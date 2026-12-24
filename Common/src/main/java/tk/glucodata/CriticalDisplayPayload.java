@@ -461,7 +461,8 @@ final class CriticalDisplayPayload {
             long afterMs = Math.max(0L,
                     readingAtMs - HISTORY_WINDOW_MS - 1L);
             return ForecastRepository.decodeNativeReadings(
-                    Natives.forecastReadings(afterMs, HISTORY_QUERY_LIMIT));
+                    UploadReadings.read(afterMs,
+                            HISTORY_QUERY_LIMIT).triples);
         } catch (LinkageError | RuntimeException unavailable) {
             return Collections.emptyList();
         }

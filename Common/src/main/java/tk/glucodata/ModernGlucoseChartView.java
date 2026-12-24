@@ -311,7 +311,7 @@ final class ModernGlucoseChartView extends View {
         ForecastSnapshot nextForecast = state == null || state.forecast == null
                 ? ForecastSnapshot.empty("no_data") : state.forecast;
         long now = System.currentTimeMillis();
-        if (!FeatureControls.showsTrend(getContext()) || !nextForecast.isGraphUsable(now)) {
+        if (!nextForecast.isGraphUsable(now)) {
             nextForecast = ForecastSnapshot.empty(nextForecast.status);
         }
 
@@ -327,6 +327,8 @@ final class ModernGlucoseChartView extends View {
         long readStartMs = smoothing
                 ? nextViewport.startMs - GlucoseNoiseFilter.LEAD_IN_MS
                 : nextViewport.startMs;
+        // So does the choice between two sensors worn at the same time.
+        readStartMs = Math.max(0L, readStartMs - UploadReadings.OWNERSHIP_MS);
         List<Reading> nextActual;
         try {
             nextActual = parseDashboardReadings(
@@ -341,6 +343,7 @@ final class ModernGlucoseChartView extends View {
             }
         }
 
+        nextActual = followNewestSensor(nextActual);
         if (smoothing) nextActual = GlucoseNoiseFilter.smooth(nextActual);
 
         int nextUnit = 1;
@@ -459,8 +462,7 @@ final class ModernGlucoseChartView extends View {
         plot.set(left, top, right, bottom);
 
         long now = System.currentTimeMillis();
-        List<ForecastSnapshot.Point> future = FeatureControls.showsTrend(getContext())
-                && forecast.isGraphUsable(now)
+        List<ForecastSnapshot.Point> future = forecast.isGraphUsable(now)
                 ? clippedForecastPoints(forecast.graphPoints(),
                         Math.max(viewport.startMs, now), viewport.endMs)
                 : Collections.emptyList();
@@ -1682,6 +1684,42 @@ final class ModernGlucoseChartView extends View {
     private static Viewport defaultViewport(long nowMs) {
         long start = nowMs - 6L * 60L * 60_000L;
         return new Viewport(start, nowMs, nowMs + 2L * 60L * 60_000L);
+    }
+
+    /**
+     * One line while two sensors are worn: a reading is dropped when a newer
+     * sensor reported within the ownership window before it. Readings must be
+     * chronological; rows without a sensor are kept.
+     */
+    static List<Reading> followNewestSensor(List<Reading> readings) {
+        HashMap<Integer, Long> lastSeen = new HashMap<>();
+        for (Reading reading : readings) {
+            if (reading.seriesId >= 0) lastSeen.put(reading.seriesId, 0L);
+        }
+        if (lastSeen.size() < 2) return readings;
+        lastSeen.clear();
+        ArrayList<Reading> kept = new ArrayList<>(readings.size());
+        for (int start = 0; start < readings.size(); ) {
+            long atMs = readings.get(start).atMs;
+            int end = start;
+            while (end < readings.size() && readings.get(end).atMs == atMs) {
+                int series = readings.get(end++).seriesId;
+                if (series >= 0) lastSeen.put(series, atMs);
+            }
+            int owner = -1;
+            for (Map.Entry<Integer, Long> seen : lastSeen.entrySet()) {
+                if (atMs - seen.getValue() <= UploadReadings.OWNERSHIP_MS) {
+                    owner = Math.max(owner, seen.getKey());
+                }
+            }
+            for (; start < end; start++) {
+                Reading reading = readings.get(start);
+                if (reading.seriesId < 0 || reading.seriesId == owner) {
+                    kept.add(reading);
+                }
+            }
+        }
+        return Collections.unmodifiableList(kept);
     }
 
     static List<Reading> parseActualReadings(long[] raw) {

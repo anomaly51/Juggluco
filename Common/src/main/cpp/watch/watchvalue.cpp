@@ -70,6 +70,10 @@ std::pair<const SensorGlucoseData *,int> getlaststream(const uint32_t nu) {
    const SensorGlucoseData *take=nullptr;
    int pos=-1;
    const int total=usedsensors.size();
+   // While two sensors are worn, follow the newest that is still reporting.
+   // Same rule as UploadReadings.java and CurrentSensor.java.
+   constexpr uint32_t ownership=15U*60U;
+   int takenindex=-1;
    int  minutes=15;
 
     for(int i=0;i<total ;i++) {
@@ -80,11 +84,13 @@ std::pair<const SensorGlucoseData *,int> getlaststream(const uint32_t nu) {
             minutes=hiermin;
         const ScanData *poll=hist->lastValidStream();
         if(poll) {
-            uint32_t then=poll->t;
-            if(then>mintime) {
+            const uint32_t then=poll->t;
+            const bool newer=index>takenindex;
+            if(!take||(newer?then+ownership>=mintime:then>mintime+ownership)) {
                 mintime=then;
                 take=hist;
                 pos=i;
+                takenindex=index;
                 }
             }
         }

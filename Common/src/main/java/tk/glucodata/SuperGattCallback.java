@@ -286,6 +286,11 @@ static private int low(long tim,notGlucose    sglucose,float gl,float rate,int a
             Log.e(LOG_ID,"glucosealarms==null");
             return;
             }
+        // The older of two worn sensors is stored but neither shown nor alarmed.
+        if(!isWearable&&!CurrentSensor.accepts(Applic.app,SerialNumber,sensorstartmsec,timmsec)) {
+            if(doLog) Log.i(LOG_ID,SerialNumber+" superseded by a newer sensor");
+            return;
+            }
         glucosealarms.setagealarm(timmsec,showtime);
         if(!isWearable&&mgdl>0) {
             // With smoothing on, the number, notification and current

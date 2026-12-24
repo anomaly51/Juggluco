@@ -9,7 +9,6 @@ import android.widget.LinearLayout;
 public final class FeatureControls {
     private FeatureControls() {}
     static final String ADD_ENABLED = "add_button_enabled";
-    private static final String TREND_ENABLED = "trend15_enabled";
     private static final String SMOOTHING_ENABLED = "glucose_smoothing_enabled";
 
     static SharedPreferences preferences(Context context) {
@@ -23,27 +22,6 @@ public final class FeatureControls {
 
     static void setAddEnabled(Context context, boolean enabled) {
         preferences(context).edit().putBoolean(ADD_ENABLED, enabled).apply();
-    }
-
-    static boolean showsTrend(Context context) {
-        // Shown by default; an explicit choice in settings always wins.
-        return preferences(context).getBoolean(TREND_ENABLED, true);
-    }
-
-    static void setShowsTrend(Context context, boolean enabled) {
-        preferences(context).edit().putBoolean(TREND_ENABLED, enabled).apply();
-    }
-
-    static LinearLayout trendSetting(Context context, Runnable changed) {
-        CheckDirectionBox source = new CheckDirectionBox(context);
-        source.setText(R.string.forecast_trend_toggle);
-        source.setChecked(showsTrend(context));
-        source.setOnCheckedChangeListener((button, enabled) -> {
-            setShowsTrend(context, enabled);
-            changed.run();
-        });
-        return ClinicalUi.toggleRow(context, source,
-                context.getString(R.string.forecast_trend_toggle_hint));
     }
 
     /** Display-only sensor-noise filter for the glucose chart; off by default. */

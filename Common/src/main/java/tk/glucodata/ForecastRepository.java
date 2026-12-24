@@ -528,7 +528,7 @@ final class ForecastRepository {
 
     void onTrendVisibilityChanged() {
         restoreGraphProjection();
-        if (trendRequested()) refreshTrend();
+        refreshTrend();
     }
 
     /** Confirmed backend intakes must affect the current prediction immediately. */
@@ -586,7 +586,7 @@ final class ForecastRepository {
 
     /** Forecast reads are never allowed to hold up ACK or the next live POST. */
     private void scheduleLiveForecastFetch(LiveUpload uploaded) {
-        if (uploaded == null || !trendRequested()) return;
+        if (uploaded == null) return;
         try {
             liveForecastExecutor.execute(() -> {
                 if (uploaded.generation != configurationGeneration) return;
@@ -934,10 +934,6 @@ final class ForecastRepository {
 
     private void fetchAndPublish(ForecastApiClient api, long generation,
             long refreshOperationId) throws Exception {
-        if (!trendRequested()) {
-            publishRefreshComplete(generation, refreshOperationId);
-            return;
-        }
         long currentRequestId = currentRequestSequence.incrementAndGet();
         ForecastSnapshot forecast = api.currentForecast();
         if (!forecast.isTrendEstimate()) {
@@ -1283,19 +1279,13 @@ final class ForecastRepository {
         for (Listener listener : listeners) listener.onForecastStateChanged(state);
     }
 
-    private boolean trendRequested() {
-        return FeatureControls.showsTrend(application)
-                || PredictiveAlertPreferences.trendAlertsEnabled(application);
-    }
-
     private void publishGraphOrClear(State value) {
         ForecastSnapshot forecast = value.forecast;
         main.removeCallbacks(expireTrendProjection);
         // A transport error is diagnostic, not an authoritative revocation of
         // a still-fresh accepted forecast. no_data/stale/rollback paths replace
         // the snapshot itself and therefore still clear here.
-        if (!FeatureControls.showsTrend(application)
-                || !forecast.isGraphUsable(System.currentTimeMillis())) {
+        if (!forecast.isGraphUsable(System.currentTimeMillis())) {
             clearNativeForecast();
             return;
         }
