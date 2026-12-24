@@ -51,6 +51,8 @@ final class ForecastRepository {
     private static final long LIVE_RETRY_MAX_MS = 60_000L;
     private static final long LIVE_NATIVE_MATCH_TOLERANCE_MS = 2_000L;
     private static final int LIVE_NATIVE_QUERY_SIZE = 256;
+    private static final int NEWER_SENSOR_POLLS = 8;
+    private static final long NEWER_SENSOR_POLL_MS = 250L;
 
     interface Listener {
         void onForecastStateChanged(State state);
@@ -602,7 +604,35 @@ final class ForecastRepository {
     }
 
     private static ForecastReading nearestNativeReading(long measuredAtMs) {
-        final long[] raw;
+        final long[] raw = readNativeRowsNear(measuredAtMs);
+        if (raw == null) return null;
+        ArrayList<ForecastReading> readings = decodeNativeReadings(raw);
+        ForecastReading nearest = nearestReading(readings, measuredAtMs,
+                LIVE_NATIVE_MATCH_TOLERANCE_MS);
+        if (nearest != null || readings.isEmpty()
+                || !hasNativeRow(measuredAtMs)) return nearest;
+        // The callback came from the older of two worn sensors. Its row is not
+        // uploaded. When both report in the same second the newer sensor's row
+        // follows within milliseconds: wait for it, or it would only be sent
+        // with the next minute's reading.
+        for (int attempt = 0; attempt < NEWER_SENSOR_POLLS; attempt++) {
+            try {
+                Thread.sleep(NEWER_SENSOR_POLL_MS);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+            ForecastReading late = nearestReading(decodeNativeReadings(
+                    readNativeRowsNear(measuredAtMs)), measuredAtMs,
+                    LIVE_NATIVE_MATCH_TOLERANCE_MS);
+            if (late != null) return late;
+        }
+        // Repeating the newer sensor's latest row is idempotent.
+        return readings.get(readings.size() - 1);
+    }
+
+    /** Uploadable rows up to the callback time; null without the library. */
+    private static long[] readNativeRowsNear(long measuredAtMs) {
         try {
             // Java captures the callback time immediately before a native
             // parser that stores time(NULL). Crossing a second boundary in
@@ -611,19 +641,11 @@ final class ForecastRepository {
             // actual native timestamp rather than inventing Java precision.
             long afterMs = Math.max(0L, measuredAtMs
                     - LIVE_NATIVE_MATCH_TOLERANCE_MS - 1L);
-            raw = UploadReadings.read(afterMs - UploadReadings.OWNERSHIP_MS,
+            return UploadReadings.read(afterMs - UploadReadings.OWNERSHIP_MS,
                     LIVE_NATIVE_QUERY_SIZE).triples;
         } catch (UnsatisfiedLinkError error) {
             return null;
         }
-        ArrayList<ForecastReading> readings = decodeNativeReadings(raw);
-        ForecastReading nearest = nearestReading(readings, measuredAtMs,
-                LIVE_NATIVE_MATCH_TOLERANCE_MS);
-        if (nearest != null || readings.isEmpty()
-                || !hasNativeRow(measuredAtMs)) return nearest;
-        // The callback came from the older of two worn sensors. Its row is not
-        // uploaded; repeating the newer sensor's latest row is idempotent.
-        return readings.get(readings.size() - 1);
     }
 
     private static boolean hasNativeRow(long measuredAtMs) {

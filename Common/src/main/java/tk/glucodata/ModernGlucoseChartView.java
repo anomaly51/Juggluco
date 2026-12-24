@@ -2013,10 +2013,14 @@ final class ModernGlucoseChartView extends View {
     }
 
     static final long FORECAST_RIGHT_MARGIN_MS = 5L * 60_000L;
+    static final long MIN_FORECAST_ROOM_MS = 2L * 60L * 60_000L;
+    static final long MAX_FUTURE_TO_PAST_RATIO = 2L;
 
     /**
-     * When the chart shows the present, widen it to the right so the whole
-     * trend line fits. History views and empty forecasts are left as they are.
+     * When the chart shows the present, widen it to the right so the forecast
+     * fits. On a short period the future may take at most twice the room of
+     * the visible past, so the measured line stays readable. History views and
+     * empty forecasts are left as they are.
      */
     static long viewEndWithForecastRoom(long startMs, long endMs, long nowMs,
             List<ForecastSnapshot.Point> forecastPoints) {
@@ -2024,7 +2028,10 @@ final class ModernGlucoseChartView extends View {
                 || nowMs < startMs || nowMs > endMs) return endMs;
         long lastMs = forecastPoints.get(forecastPoints.size() - 1).atMs;
         if (lastMs <= nowMs) return endMs;
-        return Math.max(endMs, lastMs + FORECAST_RIGHT_MARGIN_MS);
+        long room = Math.max(MIN_FORECAST_ROOM_MS,
+                MAX_FUTURE_TO_PAST_RATIO * (nowMs - startMs));
+        return Math.max(endMs, Math.min(lastMs, nowMs + room)
+                + FORECAST_RIGHT_MARGIN_MS);
     }
 
     static List<ForecastSnapshot.Point> clippedForecastPoints(

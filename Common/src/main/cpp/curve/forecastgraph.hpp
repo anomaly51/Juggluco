@@ -116,7 +116,7 @@ constexpr float interpolate_activity_level(const std::uint32_t time,
 // Use the non-parametric model curve only inside its sampled causal window.
 // Before the first sample we retain the historical summary shape. Beyond the
 // final sample, the summary tail is scaled to meet the final model level so the
-// line remains continuous on graph ranges longer than the 120-minute forecast.
+// line remains continuous on graph ranges longer than the forecast.
 inline float activity_level(const Activity &activity,const std::uint32_t time) {
     const std::uint32_t actionStart=activity.onset>=activity.start&&
                                     activity.onset<=activity.peak?
@@ -170,8 +170,8 @@ constexpr std::uint32_t live_start(const std::uint32_t now,
         return now>duration*9U/10U?now-duration*9U/10U:0U;
     const std::uint32_t horizon=forecastEnd-now;
     const std::uint32_t padding=future_padding(duration);
-    const std::uint32_t minimumHistory=std::min<std::uint32_t>(30U*60U,
-                                                               duration/6U);
+    // Half of the window always stays with the measured line.
+    const std::uint32_t minimumHistory=duration/2U;
     const std::uint32_t maximumFuture=duration>minimumHistory?
                                       duration-minimumHistory:duration;
     const std::uint32_t wantedFuture=std::min<std::uint32_t>(
@@ -223,7 +223,9 @@ static_assert(interpolate_activity_level(125U,100U,0.0f,150U,1.0f)==0.5f);
 static_assert(historical_activity_segment(120U,120U));
 static_assert(!historical_activity_segment(121U,120U));
 static_assert(live_start(10'000U,3U*60U*60U,10'000U+2U*60U*60U)==
-              10'000U-60U*60U+9U*60U);
+              10'000U-90U*60U);
+static_assert(live_start(100'000U,12U*60U*60U,100'000U+2U*60U*60U)==
+              100'000U-10U*60U*60U+10U*60U);
 static_assert(maximum_start(100U,3'600U,7'200U)==3'780U);
 static_assert(bounded_low({0U,120.0f,1.0f,400.0f})==30.0f);
 static_assert(bounded_high({0U,120.0f,1.0f,400.0f})==210.0f);

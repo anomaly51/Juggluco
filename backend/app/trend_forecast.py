@@ -3,9 +3,11 @@
 from math import exp
 from statistics import median
 
+import numpy as np
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from .glucose_analogs import BIN_MINUTES, LAGS, analog_history
 from .glucose_filter import despike
 from .models import GlucoseReadingRecord, IntakeEventRecord
 from .schemas import (
@@ -30,6 +32,13 @@ LONG_DAMPING_MINUTES = 15.0
 LONG_FIT_WINDOW = 30 * MINUTE
 LONG_SLOPE_WINDOW = 15 * MINUTE
 LONG_ALERT_HORIZON = 15
+DAY_PART_HORIZON = 360
+DAY_PART_MODEL = "trend-360-v1"
+# The first minutes are the plain trend, exactly as in the two-hour line, so
+# the advisory looks at the same numbers. The course taken from similar past
+# moments then takes over completely by the hour.
+BLEND_START_MINUTES = LONG_ALERT_HORIZON
+BLEND_END_MINUTES = 60
 # A raw reading this far from the despiked curve is treated as a sensor artefact.
 
 
@@ -230,9 +239,63 @@ def _smoothed_slope(smoothed: list[tuple[int, float]], anchor: int) -> float | N
     return max(-4.0, min(4.0, median(slopes)))
 
 
-def current_long_trend(session: Session, now_ms: int) -> ForecastCurrentResponse:
-    """A damped two-hour continuation of the despiked recent trend."""
-    latest = session.scalar(
+def _damped_step(level: float, slope: float, step: int) -> tuple[float, float, float]:
+    """Low, median and high of the damped trend `step` minutes ahead."""
+    change = slope * LONG_DAMPING_MINUTES * (1.0 - exp(-step / LONG_DAMPING_MINUTES))
+    value = max(20.0, min(600.0, level + change))
+    spread = 4.0 + 0.3 * step
+    return max(20.0, value - spread), value, min(600.0, value + spread)
+
+
+def _recent_course(
+    smoothed: list[tuple[int, float]], anchor: int, level: float
+) -> np.ndarray:
+    """How far the smoothed curve has moved since each of LAGS, NaN if unknown."""
+    times = np.array([at for at, _ in smoothed], dtype=float)
+    values = np.array([value for _, value in smoothed])
+    wanted = anchor - LAGS * BIN_MINUTES * MINUTE
+    course = level - np.interp(wanted, times, values)
+    course[wanted < times[0]] = np.nan
+    return course
+
+
+def _day_part_steps(
+    session: Session,
+    now_ms: int,
+    latest: GlucoseReadingRecord,
+    level: float,
+    slope: float,
+) -> list[tuple[float, float, float]]:
+    """Six hours: the current trend blending into the course that followed
+    similar past moments. Without enough history the trend simply levels off."""
+    steps = [
+        _damped_step(level, slope, step)
+        for step in range(LONG_STEP, DAY_PART_HORIZON + 1, LONG_STEP)
+    ]
+    anchor = latest.measured_at_ms
+    rows = _readings_between(
+        session, anchor - int(LAGS[-1] + 2) * BIN_MINUTES * MINUTE, anchor, 400
+    )
+    course = _recent_course(_smoothed_window(rows, latest), anchor, level)
+    projection = analog_history(session, now_ms).project(anchor, level, course)
+    if projection is None:
+        return steps
+    blended = []
+    for index, trend in enumerate(steps):
+        minutes = (index + 1) * LONG_STEP
+        part = (minutes - BLEND_START_MINUTES) / (BLEND_END_MINUTES - BLEND_START_MINUTES)
+        part = max(0.0, min(1.0, part))
+        weight = part * part * (3.0 - 2.0 * part)
+        low, middle, high = (
+            float((1.0 - weight) * own + weight * curve[index])
+            for own, curve in zip(trend, projection)
+        )
+        blended.append((min(low, middle), middle, max(high, middle)))
+    return blended
+
+
+def _latest_reading(session: Session) -> GlucoseReadingRecord | None:
+    return session.scalar(
         select(GlucoseReadingRecord)
         .order_by(
             GlucoseReadingRecord.measured_at_ms.desc(),
@@ -240,20 +303,48 @@ def current_long_trend(session: Session, now_ms: int) -> ForecastCurrentResponse
         )
         .limit(1)
     )
+
+
+def _readings_between(
+    session: Session, start: int, end: int, limit: int
+) -> list[GlucoseReadingRecord]:
+    """Newest first."""
+    return list(
+        session.scalars(
+            select(GlucoseReadingRecord)
+            .where(GlucoseReadingRecord.measured_at_ms.between(start, end))
+            .order_by(
+                GlucoseReadingRecord.measured_at_ms.desc(),
+                GlucoseReadingRecord.reading_id.desc(),
+            )
+            .limit(limit)
+        )
+    )
+
+
+def current_long_trend(
+    session: Session, now_ms: int, horizon: int = DAY_PART_HORIZON
+) -> ForecastCurrentResponse:
+    """The line drawn after the despiked chart.
+
+    Six hours for current clients. The two-hour damped trend stays available
+    for installed versions that still ask for it.
+    """
+    six_hours = horizon == DAY_PART_HORIZON
+    latest = _latest_reading(session)
     anchor = latest.measured_at_ms if latest is not None else None
     result = ForecastCurrentResponse(
         status="no_data",
         generated_at_ms=now_ms,
         based_on_reading_at_ms=anchor,
         based_on_glucose_mg_dl=None,
-        horizon_minutes=LONG_HORIZON,
-        model_version=LONG_MODEL,
+        horizon_minutes=horizon,
+        model_version=DAY_PART_MODEL if six_hours else LONG_MODEL,
         confidence=0.0,
         points=[],
         activities=[],
         conditional_notice=(
-            "Approximate direction only. Assumes the recent glucose trend continues "
-            "and gradually levels off. Not for dosing."
+            "Approximate direction only. Not for dosing."
         ),
     )
     if latest is None or anchor is None:
@@ -274,17 +365,7 @@ def current_long_trend(session: Session, now_ms: int) -> ForecastCurrentResponse
     )
     if carb_at is not None:
         start = carb_at + 1
-    rows = list(
-        session.scalars(
-            select(GlucoseReadingRecord)
-            .where(GlucoseReadingRecord.measured_at_ms.between(start, anchor))
-            .order_by(
-                GlucoseReadingRecord.measured_at_ms.desc(),
-                GlucoseReadingRecord.reading_id.desc(),
-            )
-            .limit(120)
-        )
-    )
+    rows = _readings_between(session, start, anchor, 120)
     # Everything follows the smoothed chart: the line starts at the smoothed
     # current glucose and continues the smoothed curve's recent slope.
     smoothed = _smoothed_window(rows, latest)
@@ -293,17 +374,23 @@ def current_long_trend(session: Session, now_ms: int) -> ForecastCurrentResponse
         return result.model_copy(update={"status": "low_confidence"})
     level = smoothed[-1][1]
     level = max(20.0, min(600.0, level))
-    points = []
-    for step in range(LONG_STEP, LONG_HORIZON + 1, LONG_STEP):
-        change = slope * LONG_DAMPING_MINUTES * (1.0 - exp(-step / LONG_DAMPING_MINUTES))
-        value = max(20.0, min(600.0, level + change))
-        spread = 4.0 + 0.3 * step
-        points.append(ForecastPoint(
-            at_ms=anchor + step * MINUTE,
-            median_mg_dl=round(value, 3),
-            low_mg_dl=round(max(20.0, value - spread), 3),
-            high_mg_dl=round(min(600.0, value + spread), 3),
-        ))
+    steps = (
+        _day_part_steps(session, now_ms, latest, level, slope)
+        if six_hours
+        else [
+            _damped_step(level, slope, step)
+            for step in range(LONG_STEP, horizon + 1, LONG_STEP)
+        ]
+    )
+    points = [
+        ForecastPoint(
+            at_ms=anchor + (index + 1) * LONG_STEP * MINUTE,
+            median_mg_dl=round(middle, 3),
+            low_mg_dl=round(low, 3),
+            high_mg_dl=round(high, 3),
+        )
+        for index, (low, middle, high) in enumerate(steps)
+    ]
     return result.model_copy(update={
         "status": "ready",
         "based_on_glucose_mg_dl": round(level, 3),

@@ -13,6 +13,8 @@ import java.util.List;
  * even when native history or the forecasting backend is unavailable.</p>
  */
 final class CriticalAlarmChartData {
+    /** The alarm shows the near future only, whatever the full forecast covers. */
+    static final int MAX_FORECAST_MINUTES = 120;
     static final long HISTORY_WINDOW_MS = 90L * 60_000L;
     private static final long FUTURE_CLOCK_SKEW_MS = 60_000L;
 
@@ -93,7 +95,7 @@ final class CriticalAlarmChartData {
         if (forecast.size() >= 2 && payload.readingAtMs > 0L) {
             long end = forecast.get(forecast.size() - 1).atMs;
             horizon = (int) Math.max(0L, Math.min(
-                    ForecastSnapshot.MAX_HORIZON_MINUTES,
+                    MAX_FORECAST_MINUTES,
                     (end - payload.readingAtMs + 59_999L) / 60_000L));
         }
         return new CriticalAlarmChartData(history, forecast,
@@ -125,6 +127,8 @@ final class CriticalAlarmChartData {
         if (usable) {
             for (ForecastSnapshot.Point point : safe.points) {
                 if (point == null || point.atMs < nowMs - FUTURE_CLOCK_SKEW_MS
+                        || point.atMs > safe.basedOnReadingAtMs
+                                + MAX_FORECAST_MINUTES * 60_000L
                         || !validGlucose(point.medianMgDl)
                         || !validGlucose(point.lowMgDl)
                         || !validGlucose(point.highMgDl)) continue;
@@ -149,7 +153,7 @@ final class CriticalAlarmChartData {
                     .DEFAULT_TARGET_HIGH_MG_DL;
         }
         int horizon = forecast.size() < 2 ? 0
-                : Math.max(0, Math.min(ForecastSnapshot.MAX_HORIZON_MINUTES,
+                : Math.max(0, Math.min(MAX_FORECAST_MINUTES,
                 safe.horizonMinutes));
         return new CriticalAlarmChartData(history, forecast,
                 targetLow, targetHigh, nowMs, horizon,

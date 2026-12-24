@@ -1,7 +1,9 @@
 import type { ViewerSnapshot } from './types'
 
+export const LONG_TREND_MODEL_VERSION = 'trend-360-v1'
+
 /** Simple trend continuations served by the backend (not the learned model). */
-export const TREND_MODEL_VERSIONS: readonly string[] = ['trend-15-v1', 'trend-120-v1']
+export const TREND_MODEL_VERSIONS: readonly string[] = ['trend-15-v1', 'trend-120-v1', LONG_TREND_MODEL_VERSION]
 
 export function isTrendForecast(modelVersion: string | null | undefined): boolean {
   return modelVersion != null && TREND_MODEL_VERSIONS.includes(modelVersion)

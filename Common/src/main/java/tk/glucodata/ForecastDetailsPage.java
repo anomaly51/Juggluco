@@ -189,9 +189,12 @@ final class ForecastDetailsPage {
         scheduleFreshnessTick();
 
         if (!forecast.points.isEmpty() && forecast.horizonMinutes > 0) {
-            horizon.setText(activity.getString(
-                    R.string.forecast_horizon_minutes,
-                    forecast.horizonMinutes));
+            boolean wholeHours = forecast.horizonMinutes % 60 == 0;
+            horizon.setText(activity.getString(wholeHours
+                            ? R.string.forecast_horizon_hours
+                            : R.string.forecast_horizon_minutes,
+                    wholeHours ? forecast.horizonMinutes / 60
+                            : forecast.horizonMinutes));
             confidence.setText(activity.getString(
                     R.string.forecast_confidence_percent,
                     Math.round(forecast.confidence * 100f)));

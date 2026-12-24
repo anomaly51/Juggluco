@@ -10,16 +10,16 @@ import java.util.List;
 
 /** Tolerant, immutable representation of the backend's current forecast. */
 final class ForecastSnapshot {
-    static final int MAX_HORIZON_MINUTES = 120;
+    static final int MAX_HORIZON_MINUTES = 360;
     static final long MAX_GRAPH_AGE_MS = 15L * 60L * 1000L;
     static final long MAX_ALERT_AGE_MS = 10L * 60L * 1000L;
     static final long MAX_TREND_AGE_MS = 6L * 60L * 1000L;
     /** Lead time of trend advisories; the long trend only warns within it. */
     static final int TREND_HORIZON_MINUTES = 15;
-    static final int LONG_TREND_HORIZON_MINUTES = 120;
+    static final int LONG_TREND_HORIZON_MINUTES = 360;
     static final int TREND_STEP_MINUTES = 5;
     static final String SHORT_TREND_MODEL = "trend-15-v1";
-    static final String LONG_TREND_MODEL = "trend-120-v1";
+    static final String LONG_TREND_MODEL = "trend-360-v1";
 
     /** Backend-authored, calibration-aware threshold crossing evidence. */
     static final class ThresholdCrossing {

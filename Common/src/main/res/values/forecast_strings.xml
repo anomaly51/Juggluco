@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="forecast_page_title">Glucose forecast</string>
-    <string name="forecast_trend_toggle">Show the 2-hour forecast</string>
-    <string name="forecast_trend_toggle_hint">Approximate direction of glucose for 2 hours from the current trend.</string>
+    <string name="forecast_trend_toggle">Show the 6-hour forecast</string>
+    <string name="forecast_trend_toggle_hint">Approximate course of glucose for the next 6 hours, based on the current trend and how it usually went before.</string>
     <string name="forecast_chart_reading">Reading</string>
     <string name="forecast_trend_notice">Estimate from recent readings. The direction may change after food or exercise. Not for dosing.</string>
     <string name="forecast_trend_advisory">The recent trend may take glucose outside your target range. Check your current sensor reading.</string>
     <string name="forecast_trend_chart">Estimated trend from %1$s to %2$s %3$s over %4$d minutes.</string>
     <string name="forecast_trend_low_channel">Trend · possible low glucose</string>
     <string name="forecast_trend_high_channel">Trend · possible high glucose</string>
-    <string name="forecast_page_subtitle">Estimated trend for the next 120 minutes</string>
+    <string name="forecast_page_subtitle">Estimated course for the next 6 hours</string>
     <string name="forecast_refresh">Refresh forecast</string>
     <string name="forecast_refresh_loading">Refreshing forecast</string>
     <string name="forecast_status_checking">Checking connection</string>
@@ -23,6 +23,7 @@
     <string name="forecast_horizon_label">VISIBLE HORIZON</string>
     <string name="forecast_confidence_label">CONFIDENCE</string>
     <string name="forecast_horizon_minutes">%1$d min</string>
+    <string name="forecast_horizon_hours">%1$d h</string>
     <string name="forecast_confidence_percent">%1$d%%</string>
     <string name="forecast_value_unavailable">—</string>
     <string name="forecast_not_generated">No forecast has been generated yet</string>
@@ -43,6 +44,7 @@
     <string name="forecast_generated_compact">Updated %1$s</string>
     <string name="forecast_chart_now">Now</string>
     <string name="forecast_chart_minutes_ahead">+%1$d min</string>
+    <string name="forecast_chart_hours_ahead">+%1$d h</string>
     <string name="forecast_chart_waiting">Forecast trajectory is not available yet</string>
     <string name="forecast_chart_description">Forecast from %1$s to %2$s %3$s over %4$d minutes. Dashed line is the likely path; shaded ribbon is uncertainty.</string>
 

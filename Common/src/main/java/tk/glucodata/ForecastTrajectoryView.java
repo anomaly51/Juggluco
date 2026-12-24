@@ -174,8 +174,11 @@ public final class ForecastTrajectoryView extends View {
                         ? R.string.forecast_chart_reading : R.string.forecast_chart_now),
                 left, getHeight() - ClinicalUi.dp(getContext(), 8), paint);
         int minutes = Math.max(1, Math.round(duration / 60_000f));
-        String endLabel = getContext().getString(
-                R.string.forecast_chart_minutes_ahead, minutes);
+        boolean wholeHours = minutes % 60 == 0;
+        String endLabel = getContext().getString(wholeHours
+                        ? R.string.forecast_chart_hours_ahead
+                        : R.string.forecast_chart_minutes_ahead,
+                wholeHours ? minutes / 60 : minutes);
         canvas.drawText(endLabel, right - paint.measureText(endLabel),
                 getHeight() - ClinicalUi.dp(getContext(), 8), paint);
 

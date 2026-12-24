@@ -1,5 +1,6 @@
 import { dateTime, mmol, relativeAge, trend } from '../format'
 import { forecastHorizonLabel, forecastPresentationAt, isTrendForecast } from '../forecastPresentation'
+import { LONG_TREND_MODEL_VERSION } from '../freshness'
 import { smoothedCurrent } from '../glucoseFilter'
 import type { RangeHours, ViewerSnapshot } from '../types'
 import { GlucoseChart } from './GlucoseChart'
@@ -30,7 +31,7 @@ export function DashboardView({ snapshot, savedAt, serverNowMs, range, onRangeCh
     : null
   const forecastPresentation = forecastPresentationAt(snapshot, serverNowMs, showForecast)
   const shortTrend = isTrendForecast(snapshot.forecast.modelVersion)
-  const longTrend = snapshot.forecast.modelVersion === 'trend-120-v1'
+  const longTrend = snapshot.forecast.modelVersion === LONG_TREND_MODEL_VERSION
   const warningAt = (snapshot.forecast.basedOnReadingAtMs ?? 0) + 15 * 60_000
   const warningPoint = forecastPresentation.kind === 'ready'
     ? longTrend
@@ -94,10 +95,10 @@ export function DashboardView({ snapshot, savedAt, serverNowMs, range, onRangeCh
           <div
             className="forecast-glance"
             aria-label={shortTrend
-              ? `${longTrend ? 'Примерный прогноз на 2 часа' : 'Тренд на 15 минут'} от замера. ${mmol(forecastPoint.medianMgDl)} миллимоль на литр, ${forecastDirection.label}. Не для расчёта дозы.`
+              ? `${longTrend ? 'Примерный прогноз на 6 часов' : 'Тренд на 15 минут'} от замера. ${mmol(forecastPoint.medianMgDl)} миллимоль на литр, ${forecastDirection.label}. Не для расчёта дозы.`
               : `Экспериментальный прогноз, не для расчёта дозы. Через ${forecastHorizonLabel(forecastPresentation.horizonMinutes)}: ${mmol(forecastPoint.medianMgDl)} миллимоль на литр, ${forecastDirection.label}, уверенность ${Math.round(forecastPresentation.confidence * 100)} процентов`}
           >
-            <span>{longTrend ? 'Через 2 ч' : shortTrend ? 'Тренд на 15 мин' : 'Прогноз'}</span>
+            <span>{longTrend ? 'Через 6 ч' : shortTrend ? 'Тренд на 15 мин' : 'Прогноз'}</span>
             <strong>{mmol(forecastPoint.medianMgDl)}</strong>
             <small><span aria-hidden="true">{forecastDirection.arrow}</span> {shortTrend ? forecastDirection.label : `${Math.round(forecastPresentation.confidence * 100)}%`}</small>
             {shortTrend ? trendWarning && <small>{trendWarning}</small> : (

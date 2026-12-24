@@ -2,7 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { smoothReadings } from '../glucoseFilter'
 import type { KeyboardEvent, PointerEvent } from 'react'
 import { mmol, time } from '../format'
-import { forecastPresentationAt } from '../forecastPresentation'
+import { forecastPresentationAt, isTrendForecast } from '../forecastPresentation'
 import { effectiveServerNow } from '../freshness'
 import type { ForecastPoint, GlucoseReading, RangeHours, ViewerSnapshot } from '../types'
 
@@ -10,7 +10,8 @@ const DEFAULT_SIZE = { width: 820, height: 330 }
 const GAP_MS = 10 * 60_000
 const DEFAULT_FORECAST_HORIZON_MINUTES = 120
 const MIN_FORECAST_HORIZON_MINUTES = 30
-const MAX_FORECAST_HORIZON_MINUTES = 180
+const MAX_FORECAST_HORIZON_MINUTES = 360
+const MAX_IDLE_FUTURE_MINUTES = 180
 const RANGE_OPTIONS = [3, 6, 8, 12, 24] as RangeHours[]
 
 type GlucoseZone = 'low' | 'target' | 'high'
@@ -232,7 +233,7 @@ export function GlucoseChart({ snapshot, savedAt, serverNowMs, range, onRangeCha
   const visibleFutureMinutes = Math.max(
     MIN_FORECAST_HORIZON_MINUTES,
     Math.min(MAX_FORECAST_HORIZON_MINUTES, configuredHorizonMinutes),
-    Math.min(MAX_FORECAST_HORIZON_MINUTES, range * 60 * 0.6),
+    Math.min(MAX_IDLE_FUTURE_MINUTES, range * 60 * 0.6),
   )
   // Keep the time scale stable while a forecast is learning: the right-hand
   // side is a real future window, but it remains empty until a ready forecast exists.
@@ -375,13 +376,15 @@ export function GlucoseChart({ snapshot, savedAt, serverNowMs, range, onRangeCha
   const forecastConfidence = forecastPresentation.kind === 'ready'
     ? Math.round(Math.max(0, Math.min(1, forecastPresentation.confidence)) * 100)
     : 0
+  // The trend line carries no confidence figure; do not print it as 0%.
+  const showConfidence = !isTrendForecast(snapshot.forecast.modelVersion)
   const latestActualZone = latestActual
     ? glucoseZone(latestActual.glucoseMgDl, snapshot.targetRange.lowMgDl, snapshot.targetRange.highMgDl)
     : null
   const narrative = latestActual
     ? `Последнее значение ${mmol(latestActual.glucoseMgDl)} ммоль/л в ${time(latestActual.measuredAtMs)}. ${glucoseZoneSentence(latestActualZone!)} ${
         latestForecast
-          ? `${direction(forecast)} К ${time(latestForecast.atMs)} медиана составляет ${mmol(latestForecast.medianMgDl)} ммоль/л, возможный диапазон ${mmol(latestForecast.lowMgDl)}–${mmol(latestForecast.highMgDl)}. Уверенность прогноза ${forecastConfidence}%. Прогноз экспериментальный и не предназначен для расчёта дозы.`
+          ? `${direction(forecast)} К ${time(latestForecast.atMs)} медиана составляет ${mmol(latestForecast.medianMgDl)} ммоль/л, возможный диапазон ${mmol(latestForecast.lowMgDl)}–${mmol(latestForecast.highMgDl)}.${showConfidence ? ` Уверенность прогноза ${forecastConfidence}%.` : ''} Прогноз экспериментальный и не предназначен для расчёта дозы.`
           : forecastPresentation.kind === 'pending'
             ? `${forecastPresentation.label}.`
             : 'Доступного прогноза сейчас нет.'
@@ -796,8 +799,9 @@ export function GlucoseChart({ snapshot, savedAt, serverNowMs, range, onRangeCha
               aria-hidden="true"
             >
               {chartWidth < 440
-                ? `${mmol(latestForecast.medianMgDl)} · ${forecastConfidence}%`
-                : `прогноз ${mmol(latestForecast.medianMgDl)} ммоль/л · ${forecastConfidence}%`}
+                ? mmol(latestForecast.medianMgDl)
+                : `прогноз ${mmol(latestForecast.medianMgDl)} ммоль/л`}
+              {showConfidence && ` · ${forecastConfidence}%`}
             </text>
           )}
           {!latestActual && (

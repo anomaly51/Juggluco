@@ -274,7 +274,7 @@
     <string name="settings_category_basics">Основное</string>
     <string name="settings_forecast_section">Прогноз</string>
     <string name="settings_forecast_title">Прогноз глюкозы</string>
-    <string name="settings_forecast_summary">Показывать прогноз на 2 часа</string>
+    <string name="settings_forecast_summary">Показывать прогноз на 6 часов</string>
     <string name="settings_glucose_chart_section">График глюкозы</string>
     <string name="settings_category_alert_rules">Правила сигналов</string>
     <string name="settings_category_services">Сервисы</string>

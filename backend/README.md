@@ -538,6 +538,12 @@ One-minute and five-minute sensors share the same contract: modeling resamples b
 timestamps onto five-minute feature/target bins. Raw row count is never treated as elapsed
 history, so 24 one-minute readings do not masquerade as two hours of coverage.
 
+`GET /v1/forecast/current?mode=trend360` is the line the phone and the viewer draw: 72 points at
+five-minute steps over six hours. It starts with the damped trend of the smoothed curve and by the
+first hour blends into the median course that followed similar past moments (`glucose_analogs.py`:
+level, preceding three hours, time of day). Only glucose is used. `trend120` stays for installed
+versions that still request it. The default mode described next is the learned model.
+
 `GET /v1/forecast/current` returns 24 direct probabilistic points at five-minute steps,
 ending at +120 minutes. It also returns confirmed meal/NovoRapid/Tresiba activity profiles;
 their peak and end can extend beyond the forecast horizon. The forecast always begins at

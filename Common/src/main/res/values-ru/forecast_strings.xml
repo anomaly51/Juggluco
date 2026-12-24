@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="forecast_page_title">Прогноз глюкозы</string>
-    <string name="forecast_trend_toggle">Показывать прогноз на 2 часа</string>
-    <string name="forecast_trend_toggle_hint">Примерное направление сахара на 2 часа по текущему тренду.</string>
+    <string name="forecast_trend_toggle">Показывать прогноз на 6 часов</string>
+    <string name="forecast_trend_toggle_hint">Примерный ход сахара на 6 часов: по текущему тренду и по тому, как он обычно шёл раньше.</string>
     <string name="forecast_chart_reading">Замер</string>
     <string name="forecast_trend_notice">Оценка по последним замерам. После еды или нагрузки направление может измениться. Не для расчёта дозы.</string>
     <string name="forecast_trend_advisory">По текущему тренду глюкоза может выйти за целевой диапазон. Проверьте текущее показание датчика.</string>
     <string name="forecast_trend_chart">Оценка тренда от %1$s до %2$s %3$s на %4$d минут.</string>
     <string name="forecast_trend_low_channel">Тренд · возможное снижение глюкозы</string>
     <string name="forecast_trend_high_channel">Тренд · возможное повышение глюкозы</string>
-    <string name="forecast_page_subtitle">Расчётная динамика на следующие 120 минут</string>
+    <string name="forecast_page_subtitle">Расчётная динамика на следующие 6 часов</string>
     <string name="forecast_refresh">Обновить прогноз</string>
     <string name="forecast_refresh_loading">Обновляем прогноз</string>
     <string name="forecast_status_checking">Проверяем соединение</string>
@@ -23,6 +23,7 @@
     <string name="forecast_horizon_label">ГОРИЗОНТ НА ГРАФИКЕ</string>
     <string name="forecast_confidence_label">УВЕРЕННОСТЬ</string>
     <string name="forecast_horizon_minutes">%1$d мин</string>
+    <string name="forecast_horizon_hours">%1$d ч</string>
     <string name="forecast_confidence_percent">%1$d%%</string>
     <string name="forecast_value_unavailable">—</string>
     <string name="forecast_not_generated">Прогноз ещё не сформирован</string>
@@ -43,6 +44,7 @@
     <string name="forecast_generated_compact">Обновлено %1$s</string>
     <string name="forecast_chart_now">Сейчас</string>
     <string name="forecast_chart_minutes_ahead">+%1$d мин</string>
+    <string name="forecast_chart_hours_ahead">+%1$d ч</string>
     <string name="forecast_chart_waiting">Траектория прогноза пока недоступна</string>
     <string name="forecast_chart_description">Прогноз от %1$s до %2$s %3$s на %4$d минут. Пунктир — вероятная траектория, полоса — диапазон неопределённости.</string>
 

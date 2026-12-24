@@ -248,6 +248,28 @@ public class LiveUploadRecoveryTest {
     }
 
     @Test
+    public void newSensorsReadingIsNotDelayedByTheOldSensorsEarlierCallback()
+            throws Exception {
+        use("same-second");
+        long now = now();
+        for (int i = 1; i < 20; i++) {
+            ShadowNatives.ROWS.add(new long[] {now - i * MINUTE, 150, 0, NEW});
+        }
+        ShadowNatives.ROWS.add(new long[] {now, 50, 0, OLD});
+        ShadowNatives.active = new String[] {"NEW", "OLD"};
+
+        // Both sensors report in one second; the old one's callback is first
+        // and the new row lands while that callback is being handled.
+        ForecastRepository.enqueueLiveReading(application, now);
+        Thread.sleep(300L);
+        ShadowNatives.ROWS.add(new long[] {now, 150, 0, NEW});
+
+        assertTrue("the new sensor's row must not wait for the next minute",
+                eventually(() -> backend.stored.containsKey(now)));
+        assertEquals(150, (int) backend.stored.get(now));
+    }
+
+    @Test
     public void uploadResumesByItselfAfterAnOutageAndFillsTheGap()
             throws Exception {
         use("outage");

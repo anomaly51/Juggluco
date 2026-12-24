@@ -67,4 +67,36 @@ describe('DashboardView freshness', () => {
     expect(screen.queryByText('Прогноз ещё не готов')).not.toBeInTheDocument()
     expect(screen.queryByText('через 2 ч')).not.toBeInTheDocument()
   })
+
+  it('shows the six-hour trend without a confidence figure', () => {
+    const now = rawSnapshot.server_time_ms
+    const base = normalizeSnapshot(rawSnapshot)
+    const snapshot = {
+      ...base,
+      forecast: {
+        ...base.forecast,
+        status: 'ready',
+        modelVersion: 'trend-360-v1',
+        horizonMinutes: 360,
+        confidence: 0,
+        basedOnReadingAtMs: now,
+        basedOnGlucoseMgDl: 120,
+        points: Array.from({ length: 72 }, (_, index) => ({
+          atMs: now + (index + 1) * 5 * 60_000,
+          medianMgDl: 120 + 30 * Math.sin(index / 12),
+          lowMgDl: 60,
+          highMgDl: 200,
+        })),
+      },
+    }
+    const { container } = render(
+      <DashboardView snapshot={snapshot} savedAt={Date.now()} serverNowMs={now} range={6} onRangeChange={vi.fn()} />,
+    )
+    expect(screen.getByText('Через 6 ч')).toBeInTheDocument()
+    expect(screen.getByLabelText(/Примерный прогноз на 6 часов/)).toBeInTheDocument()
+    const chart = container.querySelector('[data-forecast-horizon-minutes]')
+    expect(chart).toHaveAttribute('data-forecast-horizon-minutes', '360')
+    expect(chart).toHaveAttribute('data-future-window-minutes', '360')
+    expect(container).not.toHaveTextContent('0%')
+  })
 })

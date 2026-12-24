@@ -12,7 +12,25 @@ import org.junit.Test;
 /** Forecast and activity semantics must not be altered by visual migration. */
 public class ModernGlucoseChartForecastTest {
     @Test
-    public void liveChartWidensToFitTheTwoHourTrend() {
+    public void shortPeriodKeepsAThirdOfTheChartForMeasurements() {
+        long now = 1_000_000_000L;
+        long hour = 3_600_000L;
+        List<ForecastSnapshot.Point> sixHours = Arrays.asList(
+                point(now + 5L * 60_000L, 120f, 110f, 130f),
+                point(now + 6L * hour, 150f, 100f, 200f));
+        assertEquals(now + 6L * hour + 5L * 60_000L,
+                ModernGlucoseChartView.viewEndWithForecastRoom(
+                        now - 6L * hour, now + hour, now, sixHours));
+        assertEquals(now + 3L * hour + 5L * 60_000L,
+                ModernGlucoseChartView.viewEndWithForecastRoom(
+                        now - hour - hour / 2L, now + hour, now, sixHours));
+        assertEquals(now + 2L * hour + 5L * 60_000L,
+                ModernGlucoseChartView.viewEndWithForecastRoom(
+                        now - hour / 2L, now + hour, now, sixHours));
+    }
+
+    @Test
+    public void liveChartWidensToFitTheForecast() {
         long now = 1_000_000_000L;
         long hour = 3_600_000L;
         List<ForecastSnapshot.Point> trend = Arrays.asList(
@@ -62,26 +80,26 @@ public class ModernGlucoseChartForecastTest {
     }
 
     @Test
-    public void twoHourTrendIsAGraphUsableTrendEstimate() {
+    public void sixHourTrendIsAGraphUsableTrendEstimate() {
         long anchor = 1_800_000_000_000L;
         long minute = 60_000L;
         java.util.ArrayList<ForecastSnapshot.Point> points = new java.util.ArrayList<>();
-        for (int step = 5; step <= 120; step += 5) {
+        for (int step = 5; step <= 360; step += 5) {
             float value = 150f + step / 4f;
             points.add(point(anchor + step * minute, value, value - 10f, value + 10f));
         }
         ForecastSnapshot trend = new ForecastSnapshot("ready", anchor, anchor,
-                150f, 120, "trend-120-v1", 0f, points,
+                150f, 360, "trend-360-v1", 0f, points,
                 Collections.emptyList(), "", null);
         assertTrue(trend.isTrendEstimate());
         assertTrue(trend.isGraphUsable(anchor + minute));
-        assertEquals(25, trend.graphPoints().size());
-        assertEquals(120 * minute, trend.graphPoints().get(24).atMs - anchor);
+        assertEquals(73, trend.graphPoints().size());
+        assertEquals(360 * minute, trend.graphPoints().get(72).atMs - anchor);
 
         java.util.ArrayList<ForecastSnapshot.Point> gap = new java.util.ArrayList<>(points);
         gap.remove(7);
         org.junit.Assert.assertFalse(new ForecastSnapshot("ready", anchor, anchor,
-                150f, 120, "trend-120-v1", 0f, gap,
+                150f, 360, "trend-360-v1", 0f, gap,
                 Collections.emptyList(), "", null).isGraphUsable(anchor + minute));
     }
 

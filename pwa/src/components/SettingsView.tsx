@@ -136,7 +136,7 @@ export function SettingsView({
             checked={trendEnabled}
             onChange={(event) => onTrendEnabledChange?.(event.currentTarget.checked)}
           />
-          {' '}Показывать прогноз на 2 часа
+          {' '}Показывать прогноз на 6 часов
         </label>
       </section>
 

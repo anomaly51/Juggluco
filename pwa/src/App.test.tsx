@@ -111,7 +111,7 @@ describe('App public viewer', () => {
     render(<App />)
     expect(screen.getByText('Тренд на 15 мин')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Настройки' }))
-    const toggle = screen.getByRole('checkbox', { name: 'Показывать прогноз на 2 часа' })
+    const toggle = screen.getByRole('checkbox', { name: 'Показывать прогноз на 6 часов' })
     expect(toggle).toBeChecked()
     await user.click(toggle)
     await user.click(screen.getByRole('button', { name: 'Закрыть' }))

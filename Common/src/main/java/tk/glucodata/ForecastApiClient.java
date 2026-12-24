@@ -100,7 +100,7 @@ final class ForecastApiClient {
 
     ForecastSnapshot currentForecast() throws IOException, JSONException {
         return ForecastSnapshot.fromJson(request(
-                "GET", "/v1/forecast/current?mode=trend120", null));
+                "GET", "/v1/forecast/current?mode=trend360", null));
     }
 
     ForecastModelStatus forecastStatus() throws IOException, JSONException {
