@@ -159,20 +159,15 @@ def _store_history(app, anchor, days, value_at):
         session.commit()
 
 
-def _wave(period_minutes, anchor):
-    from math import cos, pi
-
-    return lambda at: 150 + 50 * cos(2 * pi * (at - anchor) / MINUTE / period_minutes)
-
-
-def test_six_hour_line_follows_how_similar_moments_continued(client, app, auth_headers):
+@pytest.mark.parametrize("direction", [1, -1])
+def test_six_hour_line_is_one_gentle_bend_to_the_usual_level(
+    client, app, auth_headers, direction
+):
     anchor = int(time.time() * 1_000) - 1_000
-    # A daily rhythm of four-hour waves: from a peak, glucose falls for two
-    # hours and climbs back during the next two.
-    wave = _wave(240, anchor)
-    _store_history(app, anchor, 60, wave)
+    # Waves in the history must not show up in the line.
+    _store_history(app, anchor, 10, lambda at: 140 + 40 * ((at // (30 * MINUTE)) % 3 - 1))
     _upload(client, auth_headers, anchor, [
-        (offset, wave(anchor + offset * MINUTE)) for offset in range(-200, 1)
+        (offset, 200 + direction * offset) for offset in range(-30, 1)
     ])
     trend = client.get(DAY_PART, headers=auth_headers).json()
     assert trend["status"] == "ready"
@@ -182,24 +177,28 @@ def test_six_hour_line_follows_how_similar_moments_continued(client, app, auth_h
     assert [point["at_ms"] for point in points] == [
         anchor + step * MINUTE for step in range(5, 361, 5)
     ]
-    line = {(point["at_ms"] - anchor) // MINUTE: point["median_mg_dl"] for point in points}
-    assert line[120] == pytest.approx(100, abs=12)
-    assert line[240] == pytest.approx(200, abs=12)
-    assert line[350] == pytest.approx(wave(anchor + 350 * MINUTE), abs=15)
+    line = [trend["based_on_glucose_mg_dl"]] + [point["median_mg_dl"] for point in points]
+    assert (line[1] - line[0]) * direction > 0
+    assert line[-1] == pytest.approx(140, abs=6)
+    moves = [after - before for before, after in zip(line, line[1:])]
+    turns = sum(a * b < 0 for a, b in zip(moves, moves[1:]))
+    assert turns <= 1
+    assert max(abs(move) for move in moves) < 6
     for point in points:
         assert point["low_mg_dl"] <= point["median_mg_dl"] <= point["high_mg_dl"]
 
 
 def test_six_hour_line_keeps_the_advisory_of_the_trend(client, app, auth_headers):
     anchor = int(time.time() * 1_000) - 1_000
-    _store_history(app, anchor, 60, _wave(240, anchor))
-    _upload(client, auth_headers, anchor, [
-        (offset, 172 + 2 * offset / 5) for offset in range(-30, 1)
-    ])
+    _store_history(app, anchor, 10, lambda at: 140)
+    _upload(client, auth_headers, anchor, [(offset, 160 + 2 * offset) for offset in range(-30, 1)])
     two_hours = client.get(LONG_TREND, headers=auth_headers).json()
     six_hours = client.get(DAY_PART, headers=auth_headers).json()
     assert six_hours["based_on_glucose_mg_dl"] == two_hours["based_on_glucose_mg_dl"]
-    assert six_hours["points"][:3] == two_hours["points"][:3]
+    assert [point["median_mg_dl"] for point in six_hours["points"][:3]] == [
+        point["median_mg_dl"] for point in two_hours["points"][:3]
+    ]
+    assert two_hours["alert_assessment"]["high_possible"] is not None
     assert six_hours["alert_assessment"] == two_hours["alert_assessment"]
     assert two_hours["model_version"] == "trend-120-v1"
     assert len(two_hours["points"]) == 24
@@ -222,31 +221,3 @@ def test_viewer_snapshot_serves_six_hours(client, auth_headers):
     )
     if response.status_code == 200:
         assert response.json()["forecast"]["horizon_minutes"] == 360
-
-
-def test_similar_moments_never_look_into_an_unfinished_window():
-    import numpy as np
-
-    from app.glucose_analogs import BIN_MS, HORIZON_BINS, LAGS, AnalogHistory
-
-    bins = np.arange(3_000)
-    history = AnalogHistory(bins, np.full(3_000, 120.0))
-    flat = np.zeros(len(LAGS))
-    first = int(LAGS[-1])
-    # 20 windows an hour apart are needed, each finished six hours ago.
-    enough = first + 19 * 12 + HORIZON_BINS
-    assert history.project((enough - 1) * BIN_MS, 120, flat) is None
-    low, middle, high = history.project(enough * BIN_MS, 120, flat)
-    assert middle == pytest.approx(np.full(HORIZON_BINS, 120))
-    assert (low <= high).all()
-
-
-def test_history_with_long_gaps_is_not_bridged():
-    import numpy as np
-
-    from app.glucose_analogs import AnalogHistory
-
-    bins = np.concatenate([np.arange(0, 100), np.arange(110, 210)])
-    assert len(AnalogHistory(bins, np.full(200, 120.0)).starts) == 0
-    bins = np.concatenate([np.arange(0, 100), np.arange(103, 203)])
-    assert len(AnalogHistory(bins, np.full(200, 120.0)).starts) > 0

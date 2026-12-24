@@ -2,7 +2,7 @@
 <resources>
     <string name="forecast_page_title">Glucose forecast</string>
     <string name="forecast_trend_toggle">Show the 6-hour forecast</string>
-    <string name="forecast_trend_toggle_hint">Approximate course of glucose for the next 6 hours, based on the current trend and how it usually went before.</string>
+    <string name="forecast_trend_toggle_hint">Approximate direction of glucose for the next 6 hours: the current trend, then back towards your usual level.</string>
     <string name="forecast_chart_reading">Reading</string>
     <string name="forecast_trend_notice">Estimate from recent readings. The direction may change after food or exercise. Not for dosing.</string>
     <string name="forecast_trend_advisory">The recent trend may take glucose outside your target range. Check your current sensor reading.</string>

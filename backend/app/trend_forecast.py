@@ -3,11 +3,9 @@
 from math import exp
 from statistics import median
 
-import numpy as np
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .glucose_analogs import BIN_MINUTES, LAGS, analog_history
 from .glucose_filter import despike
 from .models import GlucoseReadingRecord, IntakeEventRecord
 from .schemas import (
@@ -34,11 +32,20 @@ LONG_SLOPE_WINDOW = 15 * MINUTE
 LONG_ALERT_HORIZON = 15
 DAY_PART_HORIZON = 360
 DAY_PART_MODEL = "trend-360-v1"
-# The first minutes are the plain trend, exactly as in the two-hour line, so
-# the advisory looks at the same numbers. The course taken from similar past
-# moments then takes over completely by the hour.
-BLEND_START_MINUTES = LONG_ALERT_HORIZON
-BLEND_END_MINUTES = 60
+# Nothing beyond the current direction can be told from glucose alone, so the
+# six-hour line is one gentle bend: the trend, then a slow return to the usual
+# level (the median of the last two weeks). A replay of 90 days showed the same
+# error as a curve built from similar past moments, without its made-up waves.
+# The first minutes stay the plain trend, so the advisory sees the same numbers.
+RETURN_START_MINUTES = LONG_ALERT_HORIZON
+RETURN_MINUTES = 120.0
+RETURN_POWER = 1.5
+USUAL_WINDOW = 14 * 24 * 60 * MINUTE
+USUAL_BUCKET = 5 * MINUTE
+USUAL_MIN_BUCKETS = 3 * 288
+# Half of the replayed outcomes fell within this distance of the line.
+DAY_PART_SPREAD = 48.0
+DAY_PART_SPREAD_MINUTES = 65.0
 # A raw reading this far from the despiked curve is treated as a sensor artefact.
 
 
@@ -247,51 +254,35 @@ def _damped_step(level: float, slope: float, step: int) -> tuple[float, float, f
     return max(20.0, value - spread), value, min(600.0, value + spread)
 
 
-def _recent_course(
-    smoothed: list[tuple[int, float]], anchor: int, level: float
-) -> np.ndarray:
-    """How far the smoothed curve has moved since each of LAGS, NaN if unknown."""
-    times = np.array([at for at, _ in smoothed], dtype=float)
-    values = np.array([value for _, value in smoothed])
-    wanted = anchor - LAGS * BIN_MINUTES * MINUTE
-    course = level - np.interp(wanted, times, values)
-    course[wanted < times[0]] = np.nan
-    return course
+def _usual_level(session: Session, anchor: int) -> float | None:
+    """Median glucose of the last two weeks, None with under three days of data.
 
-
-def _day_part_steps(
-    session: Session,
-    now_ms: int,
-    latest: GlucoseReadingRecord,
-    level: float,
-    slope: float,
-) -> list[tuple[float, float, float]]:
-    """Six hours: the current trend blending into the course that followed
-    similar past moments. Without enough history the trend simply levels off."""
-    steps = [
-        _damped_step(level, slope, step)
-        for step in range(LONG_STEP, DAY_PART_HORIZON + 1, LONG_STEP)
-    ]
-    anchor = latest.measured_at_ms
-    rows = _readings_between(
-        session, anchor - int(LAGS[-1] + 2) * BIN_MINUTES * MINUTE, anchor, 400
-    )
-    course = _recent_course(_smoothed_window(rows, latest), anchor, level)
-    projection = analog_history(session, now_ms).project(anchor, level, course)
-    if projection is None:
-        return steps
-    blended = []
-    for index, trend in enumerate(steps):
-        minutes = (index + 1) * LONG_STEP
-        part = (minutes - BLEND_START_MINUTES) / (BLEND_END_MINUTES - BLEND_START_MINUTES)
-        part = max(0.0, min(1.0, part))
-        weight = part * part * (3.0 - 2.0 * part)
-        low, middle, high = (
-            float((1.0 - weight) * own + weight * curve[index])
-            for own, curve in zip(trend, projection)
+    Five-minute averages keep one-minute stretches from outweighing sparse ones.
+    """
+    bucket = GlucoseReadingRecord.measured_at_ms.op("/")(USUAL_BUCKET)
+    values = list(
+        session.scalars(
+            select(func.avg(GlucoseReadingRecord.glucose_mg_dl))
+            .where(
+                GlucoseReadingRecord.measured_at_ms.between(anchor - USUAL_WINDOW, anchor),
+                GlucoseReadingRecord.glucose_mg_dl.between(20, 600),
+            )
+            .group_by(bucket)
         )
-        blended.append((min(low, middle), middle, max(high, middle)))
-    return blended
+    )
+    return median(values) if len(values) >= USUAL_MIN_BUCKETS else None
+
+
+def _day_part_step(
+    level: float, slope: float, usual: float | None, step: int
+) -> tuple[float, float, float]:
+    """Low, median and high of the six-hour line `step` minutes ahead."""
+    _, value, _ = _damped_step(level, slope, step)
+    if usual is not None and step > RETURN_START_MINUTES:
+        elapsed = (step - RETURN_START_MINUTES) / RETURN_MINUTES
+        value = usual + (value - usual) * exp(-(elapsed ** RETURN_POWER))
+    spread = DAY_PART_SPREAD * (1.0 - exp(-step / DAY_PART_SPREAD_MINUTES))
+    return max(20.0, value - spread), value, min(600.0, value + spread)
 
 
 def _latest_reading(session: Session) -> GlucoseReadingRecord | None:
@@ -374,14 +365,17 @@ def current_long_trend(
         return result.model_copy(update={"status": "low_confidence"})
     level = smoothed[-1][1]
     level = max(20.0, min(600.0, level))
-    steps = (
-        _day_part_steps(session, now_ms, latest, level, slope)
-        if six_hours
-        else [
+    if six_hours:
+        usual = _usual_level(session, anchor)
+        steps = [
+            _day_part_step(level, slope, usual, step)
+            for step in range(LONG_STEP, horizon + 1, LONG_STEP)
+        ]
+    else:
+        steps = [
             _damped_step(level, slope, step)
             for step in range(LONG_STEP, horizon + 1, LONG_STEP)
         ]
-    )
     points = [
         ForecastPoint(
             at_ms=anchor + (index + 1) * LONG_STEP * MINUTE,

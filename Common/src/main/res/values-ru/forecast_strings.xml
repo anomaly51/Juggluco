@@ -2,7 +2,7 @@
 <resources>
     <string name="forecast_page_title">Прогноз глюкозы</string>
     <string name="forecast_trend_toggle">Показывать прогноз на 6 часов</string>
-    <string name="forecast_trend_toggle_hint">Примерный ход сахара на 6 часов: по текущему тренду и по тому, как он обычно шёл раньше.</string>
+    <string name="forecast_trend_toggle_hint">Куда примерно пойдёт сахар за 6 часов: по текущему тренду, затем плавно к обычному уровню.</string>
     <string name="forecast_chart_reading">Замер</string>
     <string name="forecast_trend_notice">Оценка по последним замерам. После еды или нагрузки направление может измениться. Не для расчёта дозы.</string>
     <string name="forecast_trend_advisory">По текущему тренду глюкоза может выйти за целевой диапазон. Проверьте текущее показание датчика.</string>

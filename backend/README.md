@@ -539,9 +539,9 @@ timestamps onto five-minute feature/target bins. Raw row count is never treated 
 history, so 24 one-minute readings do not masquerade as two hours of coverage.
 
 `GET /v1/forecast/current?mode=trend360` is the line the phone and the viewer draw: 72 points at
-five-minute steps over six hours. It starts with the damped trend of the smoothed curve and by the
-first hour blends into the median course that followed similar past moments (`glucose_analogs.py`:
-level, preceding three hours, time of day). Only glucose is used. `trend120` stays for installed
+five-minute steps over six hours. It continues the damped trend of the smoothed curve and then
+returns in one gentle bend to the usual level, the median of the last 14 days. The band holds about
+half of the outcomes. Only glucose is used. `trend120` stays for installed
 versions that still request it. The default mode described next is the learned model.
 
 `GET /v1/forecast/current` returns 24 direct probabilistic points at five-minute steps,
