@@ -1,7 +1,7 @@
 replicas: 1
 image:
   repository: harbor.internal.api-api-api.com/applications/juggluco
-  tag: sha-df6b1ad8e3de
+  tag: sha-ae88950bf02f
   pullPolicy: IfNotPresent
 registry:
   server: harbor.internal.api-api-api.com
