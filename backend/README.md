@@ -539,9 +539,11 @@ timestamps onto five-minute feature/target bins. Raw row count is never treated 
 history, so 24 one-minute readings do not masquerade as two hours of coverage.
 
 `GET /v1/forecast/current?mode=trend360` is the line the phone and the viewer draw: 72 points at
-five-minute steps over six hours. It continues the damped trend of the smoothed curve and then
-returns in one gentle bend to the usual level, the median of the last 14 days. The band holds about
-half of the outcomes. Only glucose is used. `trend120` stays for installed
+five-minute steps over six hours. It starts at the newest reading, follows the direction of the last
+15 minutes, fades out within about half an hour and then stays level: no meal, insulin or usual level
+is assumed. The phone computes the same line itself from its own readings, at every reading and also
+offline, and only asks the server when it has none. The band holds about half of the outcomes seen in
+a replay of the earlier line. `trend120` stays for installed
 versions that still request it. The default mode described next is the learned model.
 
 `GET /v1/forecast/current` returns 24 direct probabilistic points at five-minute steps,

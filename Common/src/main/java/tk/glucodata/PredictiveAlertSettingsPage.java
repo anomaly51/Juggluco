@@ -817,7 +817,7 @@ public final class PredictiveAlertSettingsPage {
         int color;
         boolean ready = state.forecast != null
                 && "ready".equalsIgnoreCase(state.forecast.status);
-        boolean fresh = ready && state.error.isEmpty()
+        boolean fresh = ready
                 && state.forecast.isAlertFresh(System.currentTimeMillis());
         if (PredictiveAlertCoordinator.localCalibrationActive()) {
             statusRes = R.string.predictive_alert_model_status_calibration;

@@ -6,7 +6,6 @@ from statistics import median
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .glucose_filter import despike
 from .models import GlucoseReadingRecord, IntakeEventRecord
 from .schemas import (
     ForecastAlertAssessment,
@@ -22,31 +21,19 @@ MODEL = "trend-15-v1"
 LONG_HORIZON = 120
 LONG_MODEL = "trend-120-v1"
 LONG_STEP = 5
-# The recent direction fades out quickly: beyond 20-30 minutes a CGM trend says
-# little, so the line levels off instead of running away. A backtest on noisy
-# one-minute Libre data put this 30-minute fit with 15-minute damping on par
-# with "no change" at two hours while still showing the current direction.
+# The line starts at the newest reading, follows the direction of the last
+# 15 minutes, fades out and stays level. Nothing further can be told from glucose
+# alone, so no meal, insulin or usual level is assumed. The phone draws the same
+# line by itself (LocalForecast.java): change both together.
 LONG_DAMPING_MINUTES = 15.0
-LONG_FIT_WINDOW = 30 * MINUTE
 LONG_SLOPE_WINDOW = 15 * MINUTE
+LONG_MIN_SPAN = LONG_SLOPE_WINDOW // 2
 LONG_ALERT_HORIZON = 15
 DAY_PART_HORIZON = 360
 DAY_PART_MODEL = "trend-360-v1"
-# Nothing beyond the current direction can be told from glucose alone, so the
-# six-hour line is one gentle bend: the trend, then a slow return to the usual
-# level (the median of the last two weeks). A replay of 90 days showed the same
-# error as a curve built from similar past moments, without its made-up waves.
-# The first minutes stay the plain trend, so the advisory sees the same numbers.
-RETURN_START_MINUTES = LONG_ALERT_HORIZON
-RETURN_MINUTES = 120.0
-RETURN_POWER = 1.5
-USUAL_WINDOW = 14 * 24 * 60 * MINUTE
-USUAL_BUCKET = 5 * MINUTE
-USUAL_MIN_BUCKETS = 3 * 288
 # Half of the replayed outcomes fell within this distance of the line.
 DAY_PART_SPREAD = 48.0
 DAY_PART_SPREAD_MINUTES = 65.0
-# A raw reading this far from the despiked curve is treated as a sensor artefact.
 
 
 def _reading_value(row: GlucoseReadingRecord) -> float | None:
@@ -203,11 +190,10 @@ def current_trend(session: Session, now_ms: int) -> ForecastCurrentResponse:
     })
 
 
-def _smoothed_window(
+def _newest_run(
     rows: list[GlucoseReadingRecord], latest: GlucoseReadingRecord
 ) -> list[tuple[int, float]]:
-    """The smoothed chart curve over the newest contiguous readings of the latest
-    sensor, oldest first."""
+    """Newest contiguous readings of the latest sensor, oldest first."""
     samples: list[tuple[int, float]] = []
     for row in rows:
         if row.sensor_id != latest.sensor_id or row.sensor_generation != latest.sensor_generation:
@@ -224,21 +210,17 @@ def _smoothed_window(
                 break
         samples.append((at, value))
     samples.reverse()
-    if not samples:
-        return []
-    filtered = despike([at for at, _ in samples], [value for _, value in samples])
-    return [(at, smooth) for (at, _), smooth in zip(samples, filtered)]
+    return samples
 
 
-def _smoothed_slope(smoothed: list[tuple[int, float]], anchor: int) -> float | None:
-    """Theil-Sen slope (mg/dL per minute) of the recent smoothed curve."""
-    recent = [point for point in smoothed if anchor - point[0] <= LONG_SLOPE_WINDOW]
-    if len(recent) < 3 or recent[-1][0] - recent[0][0] < 5 * MINUTE:
+def _direction(samples: list[tuple[int, float]]) -> float | None:
+    """Theil-Sen slope, mg/dL per minute: one odd reading cannot turn it."""
+    if len(samples) < 3 or samples[-1][0] - samples[0][0] < LONG_MIN_SPAN:
         return None
     slopes = [
         (new_value - old_value) * MINUTE / (new_at - old_at)
-        for index, (old_at, old_value) in enumerate(recent)
-        for new_at, new_value in recent[index + 1:]
+        for index, (old_at, old_value) in enumerate(samples)
+        for new_at, new_value in samples[index + 1:]
         if new_at - old_at >= 2 * MINUTE
     ]
     if not slopes:
@@ -246,42 +228,17 @@ def _smoothed_slope(smoothed: list[tuple[int, float]], anchor: int) -> float | N
     return max(-4.0, min(4.0, median(slopes)))
 
 
-def _damped_step(level: float, slope: float, step: int) -> tuple[float, float, float]:
-    """Low, median and high of the damped trend `step` minutes ahead."""
+def _long_step(
+    level: float, slope: float, step: int, six_hours: bool
+) -> tuple[float, float, float]:
+    """Low, median and high of the line `step` minutes ahead."""
     change = slope * LONG_DAMPING_MINUTES * (1.0 - exp(-step / LONG_DAMPING_MINUTES))
     value = max(20.0, min(600.0, level + change))
-    spread = 4.0 + 0.3 * step
-    return max(20.0, value - spread), value, min(600.0, value + spread)
-
-
-def _usual_level(session: Session, anchor: int) -> float | None:
-    """Median glucose of the last two weeks, None with under three days of data.
-
-    Five-minute averages keep one-minute stretches from outweighing sparse ones.
-    """
-    bucket = GlucoseReadingRecord.measured_at_ms.op("/")(USUAL_BUCKET)
-    values = list(
-        session.scalars(
-            select(func.avg(GlucoseReadingRecord.glucose_mg_dl))
-            .where(
-                GlucoseReadingRecord.measured_at_ms.between(anchor - USUAL_WINDOW, anchor),
-                GlucoseReadingRecord.glucose_mg_dl.between(20, 600),
-            )
-            .group_by(bucket)
-        )
+    spread = (
+        DAY_PART_SPREAD * (1.0 - exp(-step / DAY_PART_SPREAD_MINUTES))
+        if six_hours
+        else 4.0 + 0.3 * step
     )
-    return median(values) if len(values) >= USUAL_MIN_BUCKETS else None
-
-
-def _day_part_step(
-    level: float, slope: float, usual: float | None, step: int
-) -> tuple[float, float, float]:
-    """Low, median and high of the six-hour line `step` minutes ahead."""
-    _, value, _ = _damped_step(level, slope, step)
-    if usual is not None and step > RETURN_START_MINUTES:
-        elapsed = (step - RETURN_START_MINUTES) / RETURN_MINUTES
-        value = usual + (value - usual) * exp(-(elapsed ** RETURN_POWER))
-    spread = DAY_PART_SPREAD * (1.0 - exp(-step / DAY_PART_SPREAD_MINUTES))
     return max(20.0, value - spread), value, min(600.0, value + spread)
 
 
@@ -316,10 +273,10 @@ def _readings_between(
 def current_long_trend(
     session: Session, now_ms: int, horizon: int = DAY_PART_HORIZON
 ) -> ForecastCurrentResponse:
-    """The line drawn after the despiked chart.
+    """The line drawn after the glucose chart.
 
-    Six hours for current clients. The two-hour damped trend stays available
-    for installed versions that still ask for it.
+    Six hours for current clients. The two-hour line stays available for
+    installed versions that still ask for it.
     """
     six_hours = horizon == DAY_PART_HORIZON
     latest = _latest_reading(session)
@@ -345,37 +302,16 @@ def current_long_trend(
     if not 0 <= latest.received_at_ms - anchor <= MAX_SAMPLE_AGE:
         return result.model_copy(update={"status": "low_confidence"})
 
-    start = anchor - LONG_FIT_WINDOW - 10 * MINUTE
-    carb_at = session.scalar(
-        select(func.max(IntakeEventRecord.occurred_at_ms)).where(
-            IntakeEventRecord.occurred_at_ms.between(start, now_ms),
-            IntakeEventRecord.created_at_ms <= now_ms,
-            IntakeEventRecord.deleted_at_ms.is_(None),
-            IntakeEventRecord.carbs_g > 0,
-        )
-    )
-    if carb_at is not None:
-        start = carb_at + 1
-    rows = _readings_between(session, start, anchor, 120)
-    # Everything follows the smoothed chart: the line starts at the smoothed
-    # current glucose and continues the smoothed curve's recent slope.
-    smoothed = _smoothed_window(rows, latest)
-    slope = _smoothed_slope(smoothed, anchor)
-    if slope is None:
+    rows = _readings_between(session, anchor - LONG_SLOPE_WINDOW, anchor, 120)
+    samples = _newest_run(rows, latest)
+    slope = _direction(samples)
+    if slope is None or samples[-1][0] != anchor:
         return result.model_copy(update={"status": "low_confidence"})
-    level = smoothed[-1][1]
-    level = max(20.0, min(600.0, level))
-    if six_hours:
-        usual = _usual_level(session, anchor)
-        steps = [
-            _day_part_step(level, slope, usual, step)
-            for step in range(LONG_STEP, horizon + 1, LONG_STEP)
-        ]
-    else:
-        steps = [
-            _damped_step(level, slope, step)
-            for step in range(LONG_STEP, horizon + 1, LONG_STEP)
-        ]
+    level = samples[-1][1]
+    steps = [
+        _long_step(level, slope, step, six_hours)
+        for step in range(LONG_STEP, horizon + 1, LONG_STEP)
+    ]
     points = [
         ForecastPoint(
             at_ms=anchor + (index + 1) * LONG_STEP * MINUTE,

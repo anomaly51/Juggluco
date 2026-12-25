@@ -3,8 +3,6 @@ from uuid import uuid4
 
 import pytest
 
-from app.glucose_filter import despike
-
 MINUTE = 60_000
 TREND = "/v1/forecast/current?mode=trend15"
 
@@ -104,11 +102,9 @@ def test_long_trend_levels_off_over_two_hours(client, auth_headers):
     assert [point["at_ms"] for point in points] == [
         anchor + step * MINUTE for step in range(5, 121, 5)
     ]
-    # The line starts where the smoothed chart ends.
-    smoothed = despike([offset * MINUTE for offset, _ in readings], [value for _, value in readings])
-    assert trend["based_on_glucose_mg_dl"] == pytest.approx(smoothed[-1], abs=0.01)
-    # Rising with the smoothed curve, damped instead of a straight line.
-    assert 10 < points[-1]["median_mg_dl"] - smoothed[-1] < 35
+    # The line starts at the newest reading and rises by 2 x 15 in all.
+    assert trend["based_on_glucose_mg_dl"] == 150
+    assert points[-1]["median_mg_dl"] == pytest.approx(180, abs=0.1)
     assert points[-1]["median_mg_dl"] - points[-2]["median_mg_dl"] < 1
     for point in points:
         assert point["low_mg_dl"] <= point["median_mg_dl"] <= point["high_mg_dl"]
@@ -126,7 +122,7 @@ def test_long_trend_ignores_sensor_spikes(client, auth_headers):
     _upload(client, auth_headers, anchor, sorted(values.items()))
     trend = client.get(LONG_TREND, headers=auth_headers).json()
     assert trend["status"] == "ready"
-    assert trend["based_on_glucose_mg_dl"] == pytest.approx(180, abs=3)
+    assert trend["based_on_glucose_mg_dl"] == 180
     assert all(abs(point["median_mg_dl"] - 180) < 5 for point in trend["points"])
 
 
@@ -160,12 +156,12 @@ def _store_history(app, anchor, days, value_at):
 
 
 @pytest.mark.parametrize("direction", [1, -1])
-def test_six_hour_line_is_one_gentle_bend_to_the_usual_level(
+def test_six_hour_line_follows_the_direction_and_stays_level(
     client, app, auth_headers, direction
 ):
     anchor = int(time.time() * 1_000) - 1_000
-    # Waves in the history must not show up in the line.
-    _store_history(app, anchor, 10, lambda at: 140 + 40 * ((at // (30 * MINUTE)) % 3 - 1))
+    # What glucose usually is must not pull the line anywhere.
+    _store_history(app, anchor, 10, lambda at: 140)
     _upload(client, auth_headers, anchor, [
         (offset, 200 + direction * offset) for offset in range(-30, 1)
     ])
@@ -173,19 +169,47 @@ def test_six_hour_line_is_one_gentle_bend_to_the_usual_level(
     assert trend["status"] == "ready"
     assert trend["model_version"] == "trend-360-v1"
     assert trend["horizon_minutes"] == 360
+    assert trend["based_on_glucose_mg_dl"] == 200
     points = trend["points"]
     assert [point["at_ms"] for point in points] == [
         anchor + step * MINUTE for step in range(5, 361, 5)
     ]
-    line = [trend["based_on_glucose_mg_dl"]] + [point["median_mg_dl"] for point in points]
-    assert (line[1] - line[0]) * direction > 0
-    assert line[-1] == pytest.approx(140, abs=6)
-    moves = [after - before for before, after in zip(line, line[1:])]
-    turns = sum(a * b < 0 for a, b in zip(moves, moves[1:]))
-    assert turns <= 1
-    assert max(abs(move) for move in moves) < 6
+    # 15 * (1 - exp(-minutes / 15)); LocalForecastTest checks the same numbers.
+    line = {step: points[step // 5 - 1]["median_mg_dl"] for step in (5, 15, 30, 360)}
+    assert line == pytest.approx({
+        5: 200 + direction * 4.252, 15: 200 + direction * 9.482,
+        30: 200 + direction * 12.970, 360: 200 + direction * 15.0,
+    }, abs=0.01)
     for point in points:
         assert point["low_mg_dl"] <= point["median_mg_dl"] <= point["high_mg_dl"]
+
+
+def test_line_moves_with_every_reading(client, auth_headers):
+    """A fast rise shows at once instead of trailing behind a smoothed curve."""
+    anchor = int(time.time() * 1_000) - 61_000
+    values = [(offset, 120 + max(0, 3 * (offset + 10))) for offset in range(-30, 1)]
+    _upload(client, auth_headers, anchor, values)
+    first = client.get(DAY_PART, headers=auth_headers).json()
+    assert first["based_on_glucose_mg_dl"] == 150
+    _upload(client, auth_headers, anchor, [(1, 154)])
+    second = client.get(DAY_PART, headers=auth_headers).json()
+    assert second["based_on_reading_at_ms"] == anchor + MINUTE
+    assert second["based_on_glucose_mg_dl"] == 154
+    assert second["points"][-1]["median_mg_dl"] > first["points"][-1]["median_mg_dl"]
+
+
+def test_logged_food_does_not_interrupt_the_line(client, auth_headers):
+    anchor = int(time.time() * 1_000) - 1_000
+    _upload(client, auth_headers, anchor, [(offset, 150 + offset) for offset in range(-15, 1)])
+    before = client.get(DAY_PART, headers=auth_headers).json()
+    meal = client.post("/v1/meal-events", headers=auth_headers, json={
+        "client_event_id": str(uuid4()), "occurred_at_ms": anchor - 2 * MINUTE,
+        "meal_text": "Carbohydrates", "carbs_g": 20, "portion_g": 20,
+    })
+    assert meal.status_code == 200, meal.text
+    after = client.get(DAY_PART, headers=auth_headers).json()
+    assert after["status"] == "ready"
+    assert after["points"] == before["points"]
 
 
 def test_six_hour_line_keeps_the_advisory_of_the_trend(client, app, auth_headers):

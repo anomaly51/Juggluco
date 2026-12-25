@@ -16,6 +16,7 @@ import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
 import org.robolectric.annotation.Implementation;
 import org.robolectric.annotation.Implements;
+import org.robolectric.shadows.ShadowLooper;
 import org.robolectric.shadows.ShadowSystemClock;
 
 import java.io.ByteArrayOutputStream;
@@ -117,6 +118,8 @@ public class LiveUploadRecoveryTest {
         final Map<Long, Integer> stored = new ConcurrentHashMap<>();
         volatile boolean available = true;
         volatile int refused;
+        volatile long answerDelayMs;
+        volatile boolean waiting;
 
         Backend() throws IOException {
             socket = new ServerSocket(0, 50,
@@ -175,6 +178,11 @@ public class LiveUploadRecoveryTest {
                     stored.put(reading.getLong("measured_at_ms"),
                             (int) reading.getDouble("glucose_mg_dl"));
                 }
+            }
+            if (answerDelayMs > 0L) {
+                waiting = true;
+                Thread.sleep(answerDelayMs);
+                waiting = false;
             }
             byte[] bytes = reply.getBytes(StandardCharsets.UTF_8);
             client.getOutputStream().write(("HTTP/1.1 " + status
@@ -282,6 +290,74 @@ public class LiveUploadRecoveryTest {
         assertTrue("the new sensor's row must not wait for the next minute",
                 eventually(() -> backend.stored.containsKey(now)));
         assertEquals(150, (int) backend.stored.get(now));
+    }
+
+    /** Trend readings ending now, 1 mg/dL per minute, 150 at the end. */
+    private static void rising(long now) {
+        for (int i = 0; i < 30; i++) {
+            ShadowNatives.ROWS.add(new long[] {
+                    now - i * MINUTE, 150 - i, 0, NEW});
+        }
+        ShadowNatives.active = new String[] {"NEW"};
+    }
+
+    private ForecastSnapshot shownFrom(long anchorMs)
+            throws InterruptedException {
+        ForecastRepository repository = ForecastRepository.get(application);
+        assertTrue("the line must start at the newest reading",
+                eventually(() -> {
+                    ShadowLooper.idleMainLooper();
+                    return repository.snapshot().forecast.basedOnReadingAtMs
+                            == anchorMs;
+                }));
+        return repository.snapshot().forecast;
+    }
+
+    @Test
+    public void everyReadingMovesTheForecastEvenWithoutTheServer()
+            throws Exception {
+        use("offline-line");
+        backend.available = false;
+        long now = now();
+        rising(now - MINUTE);
+
+        ForecastRepository.enqueueLiveReading(application, now - MINUTE);
+        ForecastSnapshot first = shownFrom(now - MINUTE);
+        assertTrue(first.isGraphUsable(System.currentTimeMillis()));
+        assertEquals(150f, first.basedOnGlucoseMgDl, 0f);
+
+        ShadowNatives.ROWS.add(new long[] {now, 154, 0, NEW});
+        ForecastRepository.enqueueLiveReading(application, now);
+        ForecastSnapshot second = shownFrom(now);
+        assertEquals(154f, second.basedOnGlucoseMgDl, 0f);
+
+        // The failing upload may report an error but never takes the line.
+        assertTrue(eventually(() -> backend.refused >= 2));
+        ShadowLooper.idleMainLooper();
+        assertEquals(now, ForecastRepository.get(application).snapshot()
+                .forecast.basedOnReadingAtMs);
+        assertEquals(0, backend.stored.size());
+        backend.available = true;
+        assertTrue(eventually(() -> backend.stored.containsKey(now)));
+    }
+
+    @Test
+    public void unansweredUploadDoesNotDelayTheForecast() throws Exception {
+        use("hanging");
+        backend.answerDelayMs = 4_000L;
+        long now = now();
+        rising(now - MINUTE);
+        ForecastRepository.enqueueLiveReading(application, now - MINUTE);
+        assertTrue(eventually(() -> backend.waiting));
+
+        ShadowNatives.ROWS.add(new long[] {now, 154, 0, NEW});
+        long asked = System.nanoTime();
+        ForecastRepository.enqueueLiveReading(application, now);
+        shownFrom(now);
+        assertTrue("took " + (System.nanoTime() - asked) / 1_000_000L + " ms",
+                backend.waiting);
+        backend.answerDelayMs = 0L;
+        assertTrue(eventually(() -> backend.stored.containsKey(now)));
     }
 
     @Test

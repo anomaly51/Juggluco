@@ -413,6 +413,28 @@ public class PredictiveAlertEngineTest {
     }
 
     @Test
+    public void ownLineIsNeverReplacedByAnEarlierServerAnswer() {
+        long now = 1_800_000_000_000L;
+        ForecastRepository.CurrentForecastGate gate =
+                new ForecastRepository.CurrentForecastGate();
+        ForecastSnapshot older = forecast(now - 60_000L, 108f, true, null,
+                null);
+        ForecastSnapshot own = forecast(now, 110f, true, null, null);
+
+        assertTrue(gate.acceptLocal(2L, own, now));
+        // Asked before the reading arrived, answered after it.
+        assertEquals(ForecastRepository.CurrentForecastGate.Outcome.IGNORED,
+                gate.accept(1L, older, now).outcome);
+        assertFalse(gate.acceptLocal(3L, older, now));
+        assertFalse(gate.transportErrorInvalidates(now));
+        assertEquals(ForecastRepository.CurrentForecastGate.Outcome.PUBLISH,
+                gate.accept(4L, own, now).outcome);
+
+        gate.markUnresolved(now + 60_000L);
+        assertFalse(gate.acceptLocal(5L, own, now + 60_000L));
+    }
+
+    @Test
     public void unresolvedSensorReadingBlocksPreBarrierResurrection() {
         long now = 1_800_000_000_000L;
         ForecastRepository.CurrentForecastGate gate =

@@ -376,6 +376,7 @@ final class ForecastDetailsPage {
         ForecastSnapshot forecast = state.forecast;
         boolean ready = forecast.isGraphUsable(nowMs);
         int statusLabel = state.loading ? R.string.forecast_refresh_loading
+                : ready ? R.string.forecast_status_ready
                 : !state.error.isEmpty() ? statusLabel(state)
                 : locallyStale(forecast, nowMs)
                 ? R.string.forecast_status_stale : statusLabel(state);

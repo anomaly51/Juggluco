@@ -7,12 +7,12 @@ import java.util.List;
 /**
  * Where the sensor's own readings are heading right now.
  *
- * <p>The drawn forecast starts from the smoothed curve, which trails a fast
- * change by up to 1 mmol/L, so a warning taken from it arrives after the
- * limit. This starts from the newest reading and follows the median slope of
- * the last 15 minutes, which one odd reading cannot turn. On 30 days of
- * one-minute readings it warned at least 9 minutes ahead of 57% of lasting
- * highs and 72% of lasting lows, against 9% and 24% for the line.</p>
+ * <p>A smoothed curve trails a fast change by up to 1 mmol/L, so a warning
+ * taken from it arrives after the limit. This starts from the newest reading
+ * and follows the median slope of the last 15 minutes, which one odd reading
+ * cannot turn. On 30 days of one-minute readings it warned at least 9 minutes
+ * ahead of 57% of lasting highs and 72% of lasting lows, against 9% and 24%
+ * for a smoothed line. {@link LocalForecast} draws its line from it too.</p>
  */
 final class SensorTrend {
     private static final long MINUTE_MS = 60_000L;

@@ -135,6 +135,27 @@ final class ForecastRepository {
             return new Result(Outcome.PUBLISH, candidate);
         }
 
+        /**
+         * A line made from the phone's own readings. It never clears anything:
+         * when the backend already knows a newer reading, that one stays.
+         */
+        boolean acceptLocal(long requestId, ForecastSnapshot candidate,
+                long nowMs) {
+            if (candidate == null || !candidate.isAlertFresh(nowMs)
+                    || candidate.basedOnReadingAtMs < unresolvedReadingAtMs
+                    || candidate.basedOnReadingAtMs
+                    < lastAcceptedForecastAnchorMs) return false;
+            // Requests started earlier may only carry older readings.
+            lastSuccessfulRequestId = Math.max(lastSuccessfulRequestId,
+                    requestId);
+            unresolvedReadingAtMs = 0L;
+            lastAcceptedForecastAnchorMs = candidate.basedOnReadingAtMs;
+            // The backend's clock may be behind this phone's.
+            lastAcceptedForecastGeneratedAtMs = Long.MIN_VALUE;
+            lastAcceptedForecast = candidate;
+            return true;
+        }
+
         void markUnresolved(long measuredAtMs) {
             unresolvedReadingAtMs = Math.max(unresolvedReadingAtMs,
                     Math.max(0L, measuredAtMs));
@@ -158,6 +179,9 @@ final class ForecastRepository {
     private static volatile ForecastRepository instance;
     private static final ScheduledExecutorService LIVE_ENTRY_EXECUTOR =
             Executors.newSingleThreadScheduledExecutor();
+    /** Never waits for the network, unlike the two upload executors. */
+    private static final ExecutorService LOCAL_FORECAST_EXECUTOR =
+            Executors.newSingleThreadExecutor();
     private static final AtomicLong LIVE_PENDING_MS = new AtomicLong();
     private static final AtomicInteger LIVE_RETRY_ATTEMPT =
             new AtomicInteger();
@@ -251,6 +275,11 @@ final class ForecastRepository {
                     .apply();
             LIVE_RETRY_ATTEMPT.set(0);
         }
+        LOCAL_FORECAST_EXECUTOR.execute(() -> {
+            ForecastRepository repository = get(application);
+            repository.publishLocalForecast(
+                    repository.configurationGeneration);
+        });
         // A repeated callback for the same timestamp is also allowed to pull a
         // delayed retry forward. Idempotent cgm-{timestamp} identities make the
         // duplicate attempt harmless.
@@ -732,6 +761,8 @@ final class ForecastRepository {
                     successVersionAtStart, error);
             return;
         }
+        // The line must not wait for the history upload below.
+        LOCAL_FORECAST_EXECUTOR.execute(() -> publishLocalForecast(generation));
         (backfill ? executor : liveForecastExecutor).execute(() -> {
             if (generation != configurationGeneration) return;
             publishLoading(generation, operationId);
@@ -932,8 +963,45 @@ final class ForecastRepository {
         return readings;
     }
 
+    /** Draws the line from this phone's readings; false when it cannot. */
+    private boolean publishLocalForecast(long generation) {
+        long nowMs = System.currentTimeMillis();
+        ForecastSnapshot forecast = LocalForecast.from(
+                CriticalDisplayPayload.recentReadings(nowMs), nowMs);
+        if (forecast == null) return false;
+        final long publicationId;
+        synchronized (predictiveAlertConfigurationLock) {
+            if (generation != configurationGeneration
+                    || !currentForecastGate.acceptLocal(
+                            currentRequestSequence.incrementAndGet(), forecast,
+                            nowMs)) return false;
+            publicationId = forecastPublicationSequence.incrementAndGet();
+            deliverPredictiveAlert(forecast);
+        }
+        publishForecast(generation, publicationId,
+                new State(forecast, state.model, false, "", nowMs));
+        return true;
+    }
+
+    private void deliverPredictiveAlert(ForecastSnapshot forecast) {
+        try {
+            PredictiveAlertCoordinator.get(application).onForecast(forecast,
+                    System.currentTimeMillis());
+        } catch (Throwable error) {
+            // A notification problem must never interfere with graph refresh,
+            // CGM ingestion, or the independent native low/high alarms.
+            if (Log.doLog) Log.e("ForecastRepository",
+                    "predictive alert skipped: "
+                            + error.getClass().getSimpleName());
+        }
+    }
+
     private void fetchAndPublish(ForecastApiClient api, long generation,
             long refreshOperationId) throws Exception {
+        if (publishLocalForecast(generation)) {
+            publishRefreshComplete(generation, refreshOperationId);
+            return;
+        }
         long currentRequestId = currentRequestSequence.incrementAndGet();
         ForecastSnapshot forecast = api.currentForecast();
         if (!forecast.isTrendEstimate()) {
