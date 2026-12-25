@@ -24,6 +24,9 @@ final class ForecastRiskEvaluator {
         final int highSensitivity;
         /** Compatibility alias for callers that still provide one value. */
         final int sensitivity;
+        /** The user's own alarm limits, or NaN for the fixed target. */
+        final float lowLimitMgDl;
+        final float highLimitMgDl;
 
         Policy(boolean enabled, boolean lowEnabled, boolean highEnabled,
                 int lowHorizonMinutes, int highHorizonMinutes,
@@ -35,6 +38,17 @@ final class ForecastRiskEvaluator {
         Policy(boolean enabled, boolean lowEnabled, boolean highEnabled,
                 int lowHorizonMinutes, int highHorizonMinutes,
                 int lowSensitivity, int highSensitivity) {
+            this(enabled, lowEnabled, highEnabled, lowHorizonMinutes,
+                    highHorizonMinutes, lowSensitivity, highSensitivity,
+                    Float.NaN, Float.NaN);
+        }
+
+        Policy(boolean enabled, boolean lowEnabled, boolean highEnabled,
+                int lowHorizonMinutes, int highHorizonMinutes,
+                int lowSensitivity, int highSensitivity,
+                float lowLimitMgDl, float highLimitMgDl) {
+            this.lowLimitMgDl = lowLimitMgDl;
+            this.highLimitMgDl = highLimitMgDl;
             this.enabled = enabled;
             this.lowEnabled = lowEnabled;
             this.highEnabled = highEnabled;
@@ -156,24 +170,36 @@ final class ForecastRiskEvaluator {
         float current = forecast.basedOnGlucoseMgDl;
         if (!"shadow".equals(assessment.monitoringStatus)
                 || assessment.deliveryEligible
-                || !assessment.suppressedReasons.contains("trend_advisory_only")
-                || current < assessment.targetLowMgDl
-                || current > assessment.targetHighMgDl) {
+                || !assessment.suppressedReasons.contains("trend_advisory_only")) {
             return Decision.none("trend_not_available");
         }
+        boolean ownLimits = policy.lowLimitMgDl < policy.highLimitMgDl;
+        float lowTarget = ownLimits
+                ? policy.lowLimitMgDl : assessment.targetLowMgDl;
+        float highTarget = ownLimits
+                ? policy.highLimitMgDl : assessment.targetHighMgDl;
+        if (current < lowTarget || current > highTarget) {
+            return Decision.none("trend_not_available");
+        }
+        ForecastSnapshot.ThresholdCrossing lowCrossing = ownLimits
+                ? lineCrossing(forecast, lowTarget, Direction.LOW)
+                : assessment.lowPossible;
+        ForecastSnapshot.ThresholdCrossing highCrossing = ownLimits
+                ? lineCrossing(forecast, highTarget, Direction.HIGH)
+                : assessment.highPossible;
         int lowHorizon = Math.min(policy.lowHorizonMinutes,
                 ForecastSnapshot.TREND_HORIZON_MINUTES);
         int highHorizon = Math.min(policy.highHorizonMinutes,
                 ForecastSnapshot.TREND_HORIZON_MINUTES);
         ForecastSnapshot.ThresholdCrossing low = policy.lowEnabled
-                ? valid(assessment.lowPossible, Direction.LOW, "possible",
+                ? valid(lowCrossing, Direction.LOW, "possible",
                         lowHorizon, forecast.basedOnReadingAtMs, nowMs) : null;
         ForecastSnapshot.ThresholdCrossing high = policy.highEnabled
-                ? valid(assessment.highPossible, Direction.HIGH, "possible",
+                ? valid(highCrossing, Direction.HIGH, "possible",
                         highHorizon, forecast.basedOnReadingAtMs, nowMs) : null;
         boolean useLow = prefer(low, high);
         ForecastSnapshot.ThresholdCrossing crossing = useLow ? low : high;
-        float target = useLow ? assessment.targetLowMgDl : assessment.targetHighMgDl;
+        float target = useLow ? lowTarget : highTarget;
         if (crossing == null
                 || crossing.leadMinutes > ForecastSnapshot.TREND_HORIZON_MINUTES
                 || (useLow ? crossing.predictedMedianMgDl >= target
@@ -184,6 +210,32 @@ final class ForecastRiskEvaluator {
                 "possible", forecast.basedOnReadingAtMs, crossing.crossingAtMs,
                 remainingLeadMinutes(crossing, nowMs), current,
                 crossing.predictedMedianMgDl, crossing.intervalEdgeMgDl, target, "");
+    }
+
+    /** First whole minute at which the drawn line is past the user's limit. */
+    private static ForecastSnapshot.ThresholdCrossing lineCrossing(
+            ForecastSnapshot forecast, float limit, Direction direction) {
+        long anchorMs = forecast.basedOnReadingAtMs;
+        long fromMs = anchorMs;
+        float from = forecast.basedOnGlucoseMgDl;
+        boolean low = direction == Direction.LOW;
+        for (ForecastSnapshot.Point point : forecast.points) {
+            if (point.atMs <= fromMs) continue;
+            if (fromMs - anchorMs
+                    >= ForecastSnapshot.TREND_HORIZON_MINUTES * 60_000L) break;
+            float to = point.medianMgDl;
+            if (low ? to < limit : to > limit) {
+                double part = (limit - from) / (double) (to - from);
+                double atMs = fromMs - anchorMs + part * (point.atMs - fromMs);
+                int lead = Math.max(1, (int) Math.ceil(atMs / 60_000d - .01));
+                return new ForecastSnapshot.ThresholdCrossing(
+                        low ? "low" : "high", "possible",
+                        anchorMs + lead * 60_000L, lead, to, to);
+            }
+            fromMs = point.atMs;
+            from = to;
+        }
+        return null;
     }
 
     private static ForecastSnapshot.ThresholdCrossing accepted(

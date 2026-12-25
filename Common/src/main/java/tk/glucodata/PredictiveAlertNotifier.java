@@ -160,7 +160,11 @@ final class PredictiveAlertNotifier {
                         ? R.string.predictive_alert_low_title
                         : R.string.predictive_alert_high_title,
                 decision.leadMinutes);
-        String body = advisory ? context.getString(R.string.forecast_trend_advisory)
+        String body = mandatory
+                ? context.getString(R.string.mandatory_alerts_forecast_body,
+                        glucose(context, decision.currentMgDl),
+                        glucose(context, decision.targetMgDl))
+                : advisory ? context.getString(R.string.forecast_trend_advisory)
                 : notificationBody(context, decision);
         long postedAtMs = System.currentTimeMillis();
         long timeoutMs = advisory

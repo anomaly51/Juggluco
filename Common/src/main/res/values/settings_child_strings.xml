@@ -303,6 +303,8 @@
     <string name="glucose_alert_toggle_description">Enable or disable %1$s</string>
     <string name="mandatory_alerts_title">Alerts always on</string>
     <string name="mandatory_alerts_hint">Low, high and forecast alerts cannot be switched off. They sound like an alarm clock, even in silent mode.</string>
+    <string name="mandatory_alerts_own_limit">Your own limit</string>
+    <string name="mandatory_alerts_forecast_body">Now %1$s. On the current trend glucose will pass your limit of %2$s.</string>
     <string name="mandatory_alerts_locked">Turn off “Alerts always on” first</string>
     <string name="mandatory_alerts_off_title">Turn off “Alerts always on”?</string>
     <string name="mandatory_alerts_off_message">Low and high alerts can then be switched off, and you may miss a dangerous low at night.</string>
@@ -330,8 +332,8 @@
 
     <string name="glucose_alert_current_low_intro">A forced full-screen alert starts when the current glucose falls below your threshold.</string>
     <string name="glucose_alert_current_high_intro">A forced full-screen alert starts when the current glucose rises above your threshold.</string>
-    <string name="glucose_alert_forecast_low_intro">A warning when the trend suggests glucose will soon drop below 4.2 mmol/L.</string>
-    <string name="glucose_alert_forecast_high_intro">A warning when the trend suggests glucose will soon rise above 9.0 mmol/L.</string>
+    <string name="glucose_alert_forecast_low_intro">A warning when the trend suggests glucose will soon drop below the limit.</string>
+    <string name="glucose_alert_forecast_high_intro">A warning when the trend suggests glucose will soon rise above the limit.</string>
     <string name="glucose_alert_signal_loss_intro">Get a forced full-screen warning when fresh sensor readings stop arriving.</string>
     <string name="glucose_alert_status_section">Status</string>
     <string name="glucose_alert_enabled">Enabled</string>

@@ -174,6 +174,67 @@ public class MandatoryAlertsTest {
                 PredictiveAlertNotifier.LOW_CHANNEL_ID));
     }
 
+    @Test public void forecastIsComparedWithTheLimitsTheUserSet() {
+        assertTrue(Float.isNaN(MandatoryAlerts.limitMgDl(context, false)));
+        MandatoryAlerts.setEnabled(context, true);
+        assertEquals(4.2f * 18f, MandatoryAlerts.limitMgDl(context, true), .01f);
+        assertEquals(11f * 18f, MandatoryAlerts.limitMgDl(context, false), .01f);
+
+        // 10.4 now and rising: past the fixed 9.0 already, 11 is still ahead.
+        ForecastRiskEvaluator.Decision high = own(line(187f, 192f, 200f, 206f));
+        assertEquals(ForecastRiskEvaluator.Direction.HIGH, high.direction);
+        assertEquals(9, high.leadMinutes);
+        assertEquals(198f, high.targetMgDl, .01f);
+        // The line passes 9.0 but not the user's 11: no warning.
+        assertFalse(own(line(155f, 165f, 172f, 178f)).shouldNotify());
+        // The limit is passed only after the chosen ten minutes.
+        assertFalse(own(line(187f, 190f, 193f, 199f)).shouldNotify());
+        // Already past the limit: the current alarm speaks, not the forecast.
+        assertFalse(own(line(200f, 205f, 210f, 215f)).shouldNotify());
+
+        ForecastRiskEvaluator.Decision low = own(line(90f, 82f, 74f, 70f));
+        assertEquals(ForecastRiskEvaluator.Direction.LOW, low.direction);
+        assertEquals(9, low.leadMinutes);
+        assertFalse(own(line(90f, 88f, 86f, 85f)).shouldNotify());
+    }
+
+    @Test public void warningNamesTheUsersLimit() {
+        MandatoryAlerts.setEnabled(context, true);
+        ForecastSnapshot rising = line(187f, 192f, 200f, 206f);
+        assertTrue(PredictiveAlertNotifier.show(context, own(rising), rising));
+        NotificationManager manager = (NotificationManager)
+                context.getSystemService(Context.NOTIFICATION_SERVICE);
+        String text = shadowOf(manager).getAllNotifications().get(0).extras
+                .getCharSequence(Notification.EXTRA_TEXT).toString();
+        assertTrue(text, text.contains("10.4") && text.contains("11.0"));
+    }
+
+    private ForecastRiskEvaluator.Decision own(ForecastSnapshot forecast) {
+        return ForecastRiskEvaluator.evaluate(forecast,
+                new ForecastRiskEvaluator.Policy(true, true, true, 10, 10,
+                        ForecastRiskEvaluator.SENSITIVITY_EARLY,
+                        ForecastRiskEvaluator.SENSITIVITY_EARLY,
+                        MandatoryAlerts.limitMgDl(context, true),
+                        MandatoryAlerts.limitMgDl(context, false)),
+                forecast.basedOnReadingAtMs);
+    }
+
+    /** Values now and 5, 10 and 15 minutes ahead; no server crossing. */
+    private static ForecastSnapshot line(float now, float... ahead) {
+        long at = System.currentTimeMillis();
+        List<ForecastSnapshot.Point> points = new ArrayList<>();
+        for (int i = 0; i < ahead.length; i++) {
+            points.add(new ForecastSnapshot.Point(at + (i + 1) * 5 * MINUTE,
+                    ahead[i], ahead[i], ahead[i]));
+        }
+        return new ForecastSnapshot("ready", at, at, now, 15, "trend-15-v1",
+                0f, points, Collections.emptyList(), "",
+                new ForecastSnapshot.AlertAssessment("shadow", false, 75.6f,
+                        162f, 4.2f, 9f,
+                        Collections.singletonList("trend_advisory_only"),
+                        null, null));
+    }
+
     @Test public void soundIsRaisedEvenWhenAndroidBlocksTheNotification() {
         AudioManager audio = (AudioManager)
                 context.getSystemService(Context.AUDIO_SERVICE);

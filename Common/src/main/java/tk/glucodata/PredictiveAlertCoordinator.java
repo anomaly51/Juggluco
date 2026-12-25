@@ -78,7 +78,9 @@ final class PredictiveAlertCoordinator {
                 true, advisory ? settings.lowEnabled : replacement.low,
                 advisory ? settings.highEnabled : replacement.high,
                 settings.lowHorizonMinutes, settings.highHorizonMinutes,
-                settings.lowSensitivity, settings.highSensitivity);
+                settings.lowSensitivity, settings.highSensitivity,
+                MandatoryAlerts.limitMgDl(application, true),
+                MandatoryAlerts.limitMgDl(application, false));
         ForecastRiskEvaluator.Decision decision = ForecastRiskEvaluator.evaluate(
                 forecast, policy, nowMs);
         if (!decision.shouldNotify()) {

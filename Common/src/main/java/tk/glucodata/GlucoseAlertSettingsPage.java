@@ -528,6 +528,10 @@ public final class GlucoseAlertSettingsPage {
     }
 
     private String fixedTarget(boolean low) {
+        if (MandatoryAlerts.enabled(activity)) {
+            return formatGlucose(low
+                    ? Natives.alarmlow() : Natives.alarmhigh());
+        }
         int resource = Natives.getunit() == 1
                 ? (low ? R.string.glucose_alert_target_low_mmol
                 : R.string.glucose_alert_target_high_mmol)
@@ -798,7 +802,9 @@ public final class GlucoseAlertSettingsPage {
         private void addForecastControls(LinearLayout content) {
             PredictiveAlertPreferences.Snapshot snapshot = predictive.snapshot();
             content.addView(ClinicalUi.sectionLabel(activity,
-                    activity.getString(R.string.glucose_alert_forecast_target_section)));
+                    activity.getString(MandatoryAlerts.enabled(activity)
+                            ? R.string.mandatory_alerts_own_limit
+                            : R.string.glucose_alert_forecast_target_section)));
             LinearLayout target = ClinicalUi.actionRow(activity,
                     activity.getString(R.string.glucose_alert_forecast_target),
                     fixedTarget(kind.low()));
@@ -1500,6 +1506,10 @@ public final class GlucoseAlertSettingsPage {
         }
 
         private String fixedTarget(boolean low) {
+            if (MandatoryAlerts.enabled(activity)) {
+                return Settings.float2string(low ? Natives.alarmlow()
+                        : Natives.alarmhigh()) + " " + unit();
+            }
             int resource = Natives.getunit() == 1
                     ? (low ? R.string.glucose_alert_target_low_mmol
                     : R.string.glucose_alert_target_high_mmol)

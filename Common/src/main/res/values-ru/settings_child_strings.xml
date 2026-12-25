@@ -303,6 +303,8 @@
     <string name="glucose_alert_toggle_description">Включить или выключить: %1$s</string>
     <string name="mandatory_alerts_title">Сигналы всегда включены</string>
     <string name="mandatory_alerts_hint">Низкий, высокий сахар и прогноз нельзя выключить. Звук как у будильника, даже в беззвучном режиме.</string>
+    <string name="mandatory_alerts_own_limit">Ваш порог</string>
+    <string name="mandatory_alerts_forecast_body">Сейчас %1$s. Если всё пойдёт как сейчас, сахар перейдёт ваш порог %2$s.</string>
     <string name="mandatory_alerts_locked">Сначала выключите «Сигналы всегда включены»</string>
     <string name="mandatory_alerts_off_title">Выключить «Сигналы всегда включены»?</string>
     <string name="mandatory_alerts_off_message">После этого сигналы о низком и высоком сахаре можно будет отключить, и ночью вы можете не узнать об опасном снижении.</string>
@@ -332,8 +334,8 @@
 
     <string name="glucose_alert_current_low_intro">Принудительный полноэкранный сигнал запускается, когда текущая глюкоза опускается ниже вашего порога.</string>
     <string name="glucose_alert_current_high_intro">Принудительный полноэкранный сигнал запускается, когда текущая глюкоза поднимается выше вашего порога.</string>
-    <string name="glucose_alert_forecast_low_intro">Предупреждение, если тренд показывает скорое снижение ниже 4,2 ммоль/л.</string>
-    <string name="glucose_alert_forecast_high_intro">Предупреждение, если тренд показывает скорое повышение выше 9,0 ммоль/л.</string>
+    <string name="glucose_alert_forecast_low_intro">Предупреждение, если тренд показывает скорое снижение ниже порога.</string>
+    <string name="glucose_alert_forecast_high_intro">Предупреждение, если тренд показывает скорое повышение выше порога.</string>
     <string name="glucose_alert_signal_loss_intro">Получайте принудительный полноэкранный сигнал, если свежие показания сенсора перестали поступать.</string>
     <string name="glucose_alert_status_section">Состояние</string>
     <string name="glucose_alert_enabled">Включено</string>

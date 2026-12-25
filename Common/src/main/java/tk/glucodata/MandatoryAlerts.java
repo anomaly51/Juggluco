@@ -48,6 +48,20 @@ final class MandatoryAlerts {
                 glucose, true, Natives.alarmlow(), true, Natives.alarmhigh());
     }
 
+    /**
+     * The user's own low or high alarm limit, which the forecast is compared
+     * with in this mode. NaN keeps the fixed target.
+     */
+    static float limitMgDl(Context context, boolean low) {
+        if (!enabled(context)) return Float.NaN;
+        try {
+            float limit = low ? Natives.alarmlow() : Natives.alarmhigh();
+            return Natives.getunit() == 1 ? limit * 18f : limit;
+        } catch (Throwable unavailable) {
+            return Float.NaN;
+        }
+    }
+
     /** Alarm volume and repetition for the plain-ringtone fallback. */
     static void makeAudible(Context context, Ringtone ring) {
         CriticalAlarmAudioReliability.ensureAudibleAlarmVolume(context, 100);
