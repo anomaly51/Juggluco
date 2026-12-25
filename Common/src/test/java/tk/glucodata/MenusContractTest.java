@@ -208,6 +208,15 @@ public class MenusContractTest {
         assertEquals(ViewGroup.LayoutParams.WRAP_CONTENT, personal.getLayoutParams().height);
     }
 
+    @Test public void adminPanelSitsAboveThePersonalLinkAndIsHiddenByDefault() {
+        Button admin = root.findViewById(R.id.menu_admin);
+        ViewGroup manage = (ViewGroup) admin.getParent();
+        assertEquals(View.GONE, admin.getVisibility());
+        assertEquals(manage.indexOfChild(root.findViewById(R.id.menu_personal_link)) - 1,
+                manage.indexOfChild(admin));
+        assertTrue(admin.getMinimumHeight() >= dp(48));
+    }
+
     @Test
     public void moreContainsNoAddTimelineOrGraphDisplayControls() {
         int[] hiddenLabels = {

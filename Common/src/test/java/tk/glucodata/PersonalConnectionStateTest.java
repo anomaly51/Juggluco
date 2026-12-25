@@ -38,6 +38,8 @@ public class PersonalConnectionStateTest {
     private volatile boolean failNext;
     private volatile boolean failViewer;
     private volatile int rejectRotation;
+    private volatile boolean serverSaysAdmin;
+    private final List<String> versions=new ArrayList<>();
     private final List<String> registrations=new ArrayList<>();
     private final List<String> rotations=new ArrayList<>();
     private String handle="abcdefghijklmnopqrstuv";
@@ -58,12 +60,15 @@ public class PersonalConnectionStateTest {
                 String[] request=input.readLine().split(" ");
                 String path=request[1];
                 String authorization="";
+                String version="";
                 int length=0;
                 String line;
                 while((line=input.readLine())!=null&&!line.isEmpty()) {
                     if(line.toLowerCase(java.util.Locale.ROOT).startsWith("content-length:")) length=Integer.parseInt(line.substring(line.indexOf(':')+1).trim());
+                    if(line.toLowerCase(java.util.Locale.ROOT).startsWith("x-juggluco-version:")) version=line.substring(line.indexOf(':')+1).trim();
                     if(line.toLowerCase(java.util.Locale.ROOT).startsWith("authorization:")) authorization=line.substring(line.indexOf(':')+1).trim();
                 }
+                versions.add(authorization.isEmpty()?"public":version);
                 char[] payload=new char[Math.min(length,8192)];
                 int read=0;
                 while(read<payload.length) { int n=input.read(payload,read,payload.length-read); if(n<0) break; read+=n; }
@@ -88,7 +93,7 @@ public class PersonalConnectionStateTest {
                 else if(path.endsWith("/session")) payloadText="{\"access_mode\":\"public\"}";
                 else if(path.endsWith("/snapshot")) payloadText="{\"api_version\":\"v1\",\"current_glucose\":null,\"glucose_history\":[],\"intake_events\":[]}";
                 else payloadText=new JSONObject().put("installation_id",id).put("api_path","/devices/"+id)
-                        .put("viewer_path","/viewer/?profile="+handle).put("viewer_ready",true).toString();
+                        .put("viewer_path","/viewer/?profile="+handle).put("viewer_ready",true).put("admin",serverSaysAdmin).toString();
                 byte[] response=payloadText.getBytes(StandardCharsets.UTF_8);
                 String header="HTTP/1.1 "+status+" Result\r\nContent-Type: application/json\r\nContent-Length: "+response.length+"\r\nConnection: close\r\n\r\n";
                 socket.getOutputStream().write(header.getBytes(StandardCharsets.US_ASCII));
@@ -144,6 +149,29 @@ public class PersonalConnectionStateTest {
         run(updatedApk,null);
         assertEquals(restarted.viewerUrl(),updatedApk.viewerUrl());
         assertEquals(2,registrations.size());
+    }
+
+    @Test public void onlyTheServerMakesAPhoneTheAdministrator() throws Exception {
+        PersonalConnection connection=freshController();
+        run(connection,null);
+        assertFalse(connection.isAdmin());
+        serverSaysAdmin=true;
+        run(connection,null);
+        assertTrue(connection.isAdmin());
+        // Without internet the menu entry stays where it was.
+        failNext=true;
+        PersonalConnection restarted=freshController();
+        run(restarted,null);
+        assertTrue(restarted.isAdmin());
+        serverSaysAdmin=false;
+        run(restarted,null);
+        assertFalse(restarted.isAdmin());
+    }
+
+    @Test public void ownServerLearnsTheInstalledVersion() throws Exception {
+        run(freshController(),null);
+        assertTrue(versions.contains(String.valueOf(BuildConfig.VERSION_CODE)));
+        assertFalse(versions.contains(""));
     }
 
     @Test public void uncertainRotationRetriesSameOperationWithoutChangingWriteIdentity() throws Exception {

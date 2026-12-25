@@ -129,6 +129,7 @@
                     <Button android:id="@+id/sensor" style="@style/ModernMenuTileAction" android:layout_width="match_parent" android:layout_height="56dp" android:drawableStart="@drawable/modern_dashboard_sensor" android:text="@string/sensor" />
                     <Button android:id="@+id/alerts" style="@style/ModernMenuTileAction" android:layout_width="match_parent" android:layout_height="56dp" android:layout_marginTop="2dp" android:drawableStart="@drawable/modern_secondary_alert" android:text="@string/settings_category_alerts" />
                     <Button android:id="@+id/settings" style="@style/ModernMenuTileAction" android:layout_width="match_parent" android:layout_height="56dp" android:layout_marginTop="2dp" android:drawableStart="@drawable/modern_secondary_settings" android:text="@string/settings" />
+                    <Button android:id="@+id/menu_admin" style="@style/ModernMenuTileAction" android:layout_width="match_parent" android:layout_height="56dp" android:layout_marginTop="2dp" android:drawableStart="@drawable/modern_menu_people" android:text="@string/admin_title" android:visibility="gone" />
                     <Button
                         android:id="@+id/menu_personal_link"
                         style="@style/ModernMenuPersonalLinkAction"

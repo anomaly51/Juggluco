@@ -226,3 +226,21 @@ cd ../pwa
 pnpm test:run
 pnpm build
 ```
+
+## Admin panel
+
+The phone that claimed the server's original history (`legacy = 1`) also
+administers the server. `GET /devices/{id}/connection` tells it so with
+`"admin": true`, and the app then shows Manage → Admin panel above the personal
+link. Every request is checked again on the server; other phones get 404.
+
+- `GET /devices/{id}/admin/users`: everyone, most recent contact first, with the
+  latest glucose, app version, update time and last contact.
+- `GET /devices/{id}/admin/users/{user}`: the same plus 24 hours of glucose up to
+  the newest reading, one value per five minutes.
+- `POST /devices/{id}/admin/users/{user}/name`: a name only the owner sees.
+
+Profile databases are opened read-only and no profile runtime is started. The
+answers never contain write credentials or viewer capabilities. Since Android 929
+authenticated requests carry `X-Juggluco-Version` and `X-Juggluco-Updated`; older
+apps are listed with an unknown version.

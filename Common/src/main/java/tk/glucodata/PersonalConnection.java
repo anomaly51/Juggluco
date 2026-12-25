@@ -27,6 +27,7 @@ public final class PersonalConnection {
     private volatile int status=R.string.personal_connection_waiting;
     private volatile String viewerUrl="";
     private volatile boolean legacy;
+    private volatile boolean admin;
     private long lastAttempt;
     private volatile long startedAt, nextRetry, verifiedAt, readingAt;
     private volatile int attempts;
@@ -49,6 +50,8 @@ public final class PersonalConnection {
     public int status() { return status; }
     public String viewerUrl() { return viewerUrl; }
     public boolean needsClaim() { return legacy; }
+    /** The server confirmed that this phone owns it; it re-checks every request. */
+    public boolean isAdmin() { return admin; }
     public long startedAt() { return startedAt; }
     public long nextRetry() { return nextRetry; }
     public long verifiedAt() { return verifiedAt; }
@@ -137,11 +140,13 @@ public final class PersonalConnection {
             boolean original=before.url.equals(base) && (identity.optBoolean("claim") ? !before.token.isEmpty() : before.token.isEmpty());
             if(!configured&&!original) {
                 viewerUrl="";
+                admin=false;
                 publish(0,R.string.personal_connection_manual);
                 return;
             }
             viewerUrl=viewer;
             legacy=false;
+            admin=identity.optBoolean("admin");
             IntakeApiClient client=new IntakeApiClient(base,secret);
             JSONObject response;
             if(rotationLabel!=null) {
@@ -179,6 +184,7 @@ public final class PersonalConnection {
             publish(25,R.string.personal_connection_created);
             String nextViewer=publicUrl.isEmpty()?base+path:publicUrl;
             identity.put("viewer",nextViewer);
+            identity.put("admin",response.optBoolean("admin"));
             identity.remove("rotation_id");
             identity.remove("rotation_label");
             save(identity);
@@ -192,6 +198,7 @@ public final class PersonalConnection {
                 }
             }
             viewerUrl=nextViewer;
+            admin=identity.getBoolean("admin");
             // Do not prime the phone's negative DNS cache before ExternalDNS
             // has published the hostname and the public HTTPS route is live.
             if(PersonalConnectionPolicy.publicationPending(publicUrl,response.optBoolean("viewer_ready",false))) {

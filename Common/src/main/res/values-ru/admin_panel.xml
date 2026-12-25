@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="admin_title">Админ-панель</string>
+    <string name="admin_you">это вы</string>
+    <string name="admin_loading">Загружаем…</string>
+    <string name="admin_failed">Не удалось загрузить. Проверьте интернет. Повторим через минуту.</string>
+    <string name="admin_active">Активны за сутки: %1$d из %2$d</string>
+    <string name="admin_version">Версия %1$d</string>
+    <string name="admin_version_unknown">Версия неизвестна (старая)</string>
+    <string name="admin_updated">обновлено %1$s</string>
+    <string name="admin_seen">На связи: %1$s</string>
+    <string name="admin_never_seen">На связи: нет данных</string>
+    <string name="admin_measured">Сахар: %1$s</string>
+    <string name="admin_no_glucose">Сахар ещё не приходил</string>
+    <string name="admin_now">только что</string>
+    <string name="admin_minutes_ago">%1$d мин назад</string>
+    <string name="admin_hours_ago">%1$d ч назад</string>
+    <string name="admin_days_ago">%1$d дн. назад</string>
+    <string name="admin_chart">Сахар за сутки до последнего измерения</string>
+    <string name="admin_app">Приложение</string>
+    <string name="admin_link">Имя ссылки: %1$s</string>
+    <string name="admin_rename">Дать своё имя</string>
+    <string name="admin_rename_help">Это имя видите только вы. Пусто – снова имя ссылки.</string>
+</resources>

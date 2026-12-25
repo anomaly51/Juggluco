@@ -536,6 +536,7 @@ final class IntakeApiClient {
         connection.setRequestProperty("Accept", "application/json");
         connection.setRequestProperty("X-Juggluco-Client", "android");
         if (!token.isEmpty()) {
+            InstalledVersion.describe(connection);
             connection.setRequestProperty("Authorization", "Bearer " + token);
         }
         return connection;

@@ -21,9 +21,11 @@ from pathlib import Path
 from uuid import UUID
 
 from fastapi import HTTPException, Request
+from starlette.concurrency import run_in_threadpool
 from starlette.responses import JSONResponse, Response
 from starlette.middleware import Middleware
 from starlette.responses import FileResponse
+from .admin import Admin
 from .connection_domains import DNS_LABEL, domain_label, domain_ready, is_personal_hostname, valid_custom_name
 
 HANDLE = re.compile(r"^(?:[a-z0-9][a-z0-9-]{0,23}-)?[A-Za-z0-9_-]{22}$")
@@ -176,6 +178,7 @@ class Connections:
         # Sibling of the existing DB: automatically covered by the same /data PVC.
         self.directory = settings.database_path.parent / (settings.database_path.stem + "-installations")
         self.registry = ConnectionRegistry(self.directory / "registry.sqlite3", settings.connection_registration_limit)
+        self.admin = Admin(self.registry, self.directory, settings.database_path)
         self.runtimes: dict[str, Runtime] = {}
         self.lock = asyncio.Lock()
         self.publish_domains()
@@ -243,7 +246,9 @@ class Connections:
     def describe(self, row):
         # Return relative paths, not Host/X-Forwarded-Host-derived credentials.
         result = {"installation_id": row["id"], "viewer_path": "/viewer/?profile=" + row["handle"],
-                  "api_path": "/devices/" + row["id"], "legacy": bool(row["legacy"])}
+                  "api_path": "/devices/" + row["id"], "legacy": bool(row["legacy"]),
+                  # The phone that owns this server's history also administers it.
+                  "admin": bool(row["legacy"])}
         if self.settings.connection_viewer_domain:
             hostname = row['dns_label'] + '.' + self.settings.connection_viewer_domain
             status_path = self.settings.connection_dns_status_path or self.directory / 'dns-status.json'
@@ -337,6 +342,19 @@ class ConnectionMiddleware:
         except (ValueError, UnicodeError):
             raise HTTPException(422, "invalid connection request") from None
 
+    async def admin(self, request, row, path):
+        if not row["legacy"]:
+            raise HTTPException(404, "connection route unavailable")
+        admin = self.manager.admin
+        if request.method == "GET" and path == ["users"]:
+            return await run_in_threadpool(admin.users)
+        if request.method == "GET" and len(path) == 2 and path[0] == "users":
+            return await run_in_threadpool(admin.user, path[1])
+        if request.method == "POST" and len(path) == 3 and path[0] == "users" and path[2] == "name":
+            body = await self.body(request)
+            return await run_in_threadpool(admin.rename, path[1], body.get("name"))
+        raise HTTPException(404, "connection route unavailable")
+
     async def dispatch(self, scope, receive, send):
         from .main import _is_secure_browser_request
         request = Request(scope, receive)
@@ -401,7 +419,11 @@ class ConnectionMiddleware:
                 raise HTTPException(404, "connection route unavailable")
             secret = self.secret(request)
             row = registry.authenticate(parts[2], secret)
+            await run_in_threadpool(self.manager.admin.seen, row["id"], request.headers)
             target = "/" + "/".join(parts[3:])
+            if parts[3] == "admin":
+                result = await self.admin(request, row, parts[4:])
+                return await JSONResponse(result, headers={"Cache-Control": "no-store"})(scope, receive, send)
             if target == "/connection":
                 if request.method == "POST":
                     body = await self.body(request)

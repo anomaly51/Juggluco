@@ -258,6 +258,13 @@ static public void show(MainActivity act) {
 				dismissMenu(act,view,panel,backdrop,true,true,
 						() -> Settings.set(act));
 	}); 
+        Button admin=view.findViewById(R.id.menu_admin);
+        admin.setVisibility(PersonalConnection.get(act).isAdmin()?View.VISIBLE:View.GONE);
+        admin.setOnClickListener(v -> dismissMenu(act,view,panel,backdrop,true,true,
+                () -> AdminPanel.show(act,() -> {
+                    if(MainActivity.isConfigurationBackDrain()) cancelReturnToMenu();
+                    else if(on) show(act);
+                })));
         Button personalLink=view.findViewById(R.id.menu_personal_link);
         personalLink.setOnClickListener(v -> dismissMenu(act,view,panel,backdrop,true,true,
                 () -> PersonalConnectionSettings.show(act,() -> {
