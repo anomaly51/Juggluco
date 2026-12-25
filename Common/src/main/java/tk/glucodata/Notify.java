@@ -741,6 +741,7 @@ void overwriteglucose(int kind) {
                 PredictiveAlertNotifier.cancelAll(Applic.app);
                 return;
                 }
+            if(alarm) AlarmJournal.fallback(Applic.app,kind,canonicalMgDl);
             }
         if(alarm) {
             if(kind!=2)

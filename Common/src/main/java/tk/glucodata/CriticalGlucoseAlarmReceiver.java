@@ -24,7 +24,8 @@ public final class CriticalGlucoseAlarmReceiver extends BroadcastReceiver {
         if (token == null || token.isEmpty()) return;
         String action = intent.getAction();
         if (ACTION_ACK.equals(action)) {
-            CriticalGlucoseAlarm.acknowledge(context, token);
+            CriticalGlucoseAlarm.acknowledge(context, token,
+                    AlarmJournal.BY_NOTIFICATION);
         } else if (ACTION_SNOOZE.equals(action)) {
             CriticalGlucoseAlarm.snooze(context, token, 5L * 60_000L);
         } else if (ACTION_RESUME.equals(action)) {

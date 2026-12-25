@@ -207,6 +207,8 @@ final class PredictiveAlertNotifier {
                 context.getSystemService(Context.NOTIFICATION_SERVICE);
         if (manager == null) return false;
         manager.notify(notificationId, notification);
+        AlarmJournal.notice(context, low, decision.currentMgDl,
+                decision.targetMgDl, decision.leadMinutes);
         setPossibleActiveUntil(decision.direction, postedAtMs + timeoutMs);
         return true;
     }

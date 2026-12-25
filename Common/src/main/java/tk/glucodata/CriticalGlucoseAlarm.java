@@ -165,6 +165,7 @@ final class CriticalGlucoseAlarm {
                 (testContext, alertType) -> showTest(testContext, alertType));
         if (!initialized) {
             initialized = true;
+            AlarmJournal.appStarted(app);
             restoreIfNeeded(app);
         }
     }
@@ -323,7 +324,11 @@ final class CriticalGlucoseAlarm {
         String channel = selectedChannelId(app,
                 CriticalAlarmSoundCatalog.alertType(SOURCE_PREDICTIVE,
                         low ? DIRECTION_LOW : DIRECTION_HIGH));
-        if (!canPost(app) || !channelEnabled(app, channel)) return false;
+        if (!canPost(app) || !channelEnabled(app, channel)) {
+            AlarmJournal.failed(app, low ? "forecast_low" : "forecast_high",
+                    Float.NaN, AlarmJournal.REASON_NOTIFICATIONS);
+            return false;
+        }
 
         long now = System.currentTimeMillis();
         Session incoming = new Session();
@@ -371,7 +376,7 @@ final class CriticalGlucoseAlarm {
                     && current != null
                     && SOURCE_ACTUAL.equals(current.source);
             if (consumedByActual && !hasControlSurface(app, current)) {
-                stopPresentation(app, current, true);
+                stopPresentation(app, current, true, AlarmJournal.BY_BLOCK);
                 return false;
             }
             if (consumedByActual && current.direction.equals(
@@ -410,7 +415,8 @@ final class CriticalGlucoseAlarm {
                 if (!postNotification(app, incoming)) {
                     // Do not leave an application-owned loop running after
                     // its only ACK surface has been blocked or removed.
-                    stopPresentation(app, incoming, true);
+                    stopPresentation(app, incoming, true,
+                            AlarmJournal.BY_BLOCK);
                     return false;
                 }
             }
@@ -423,7 +429,7 @@ final class CriticalGlucoseAlarm {
             return true;
         }
         if (!mayStart) return false;
-        stopPresentation(app, current, false);
+        stopPresentation(app, current, false, AlarmJournal.BY_REPLACEMENT);
         incoming.token = UUID.randomUUID().toString();
         incoming.snoozeUntilMs = 0L;
         save(app, incoming);
@@ -437,7 +443,10 @@ final class CriticalGlucoseAlarm {
         // Returning false hands actual alarms back to Notify's mature legacy
         // surface. Never claim ownership when the notification/channel that
         // carries the Stop sound action cannot be posted.
-        stopPresentation(app, incoming, true);
+        AlarmJournal.failed(app, incoming, canPost(app)
+                ? AlarmJournal.REASON_SOUND
+                : AlarmJournal.REASON_NOTIFICATIONS);
+        stopPresentation(app, incoming, true, AlarmJournal.BY_BLOCK);
         return false;
     }
 
@@ -463,7 +472,7 @@ final class CriticalGlucoseAlarm {
         Session session = current(app, System.currentTimeMillis());
         if (session != null && SOURCE_PREDICTIVE.equals(session.source)
                 && low == DIRECTION_LOW.equals(session.direction)) {
-            stopPresentation(app, session, true);
+            stopPresentation(app, session, true, AlarmJournal.BY_RECOVERY);
         }
         NotificationManager manager = (NotificationManager)
                 app.getSystemService(Context.NOTIFICATION_SERVICE);
@@ -476,7 +485,7 @@ final class CriticalGlucoseAlarm {
         Context app = context.getApplicationContext();
         Session session = current(app, System.currentTimeMillis());
         if (session != null && SOURCE_ACTUAL.equals(session.source)) {
-            stopPresentation(app, session, true);
+            stopPresentation(app, session, true, AlarmJournal.BY_RECOVERY);
         }
     }
 
@@ -489,7 +498,11 @@ final class CriticalGlucoseAlarm {
         CriticalAlarmSoundCatalog.AlertType alertType =
                 CriticalAlarmSoundCatalog.AlertType.SIGNAL_LOSS;
         String channel = selectedChannelId(app, alertType);
-        if (!canPost(app) || !channelEnabled(app, channel)) return false;
+        if (!canPost(app) || !channelEnabled(app, channel)) {
+            AlarmJournal.failed(app, "signal_loss", Float.NaN,
+                    AlarmJournal.REASON_NOTIFICATIONS);
+            return false;
+        }
 
         long now = System.currentTimeMillis();
         Session current = current(app, now);
@@ -533,7 +546,7 @@ final class CriticalGlucoseAlarm {
         Context app = context.getApplicationContext();
         Session session = current(app, System.currentTimeMillis());
         if (session != null && SOURCE_SIGNAL_LOSS.equals(session.source)) {
-            stopPresentation(app, session, true);
+            stopPresentation(app, session, true, AlarmJournal.BY_RECOVERY);
         }
     }
 
@@ -606,9 +619,15 @@ final class CriticalGlucoseAlarm {
     }
 
     static synchronized boolean acknowledge(Context context, String token) {
+        return acknowledge(context, token, AlarmJournal.BY_SCREEN);
+    }
+
+    /** @param by how the user stopped it, for {@link AlarmJournal}. */
+    static synchronized boolean acknowledge(Context context, String token,
+            String by) {
         Session session = session(context, token);
         if (session == null) return false;
-        stopPresentation(context.getApplicationContext(), session, true);
+        stopPresentation(context.getApplicationContext(), session, true, by);
         return true;
     }
 
@@ -621,6 +640,7 @@ final class CriticalGlucoseAlarm {
         save(app, session);
         active = session;
         notifySurfaces(app, session);
+        AlarmJournal.ended(app, session.token, AlarmJournal.BY_SNOOZE);
         stopSound(app);
         CriticalAlarmAudioReliability.RestorePlan restorePlan =
                 CriticalAlarmAudioReliability.prepareAlarmVolumeRestore(app,
@@ -656,14 +676,16 @@ final class CriticalGlucoseAlarm {
             // A resumed alarm without a notification would have no reachable
             // acknowledgement UI. Drop controller ownership and let the next
             // native trigger use the legacy fail-safe path.
-            stopPresentation(context.getApplicationContext(), session, true);
+            stopPresentation(context.getApplicationContext(), session, true,
+                    AlarmJournal.BY_BLOCK);
         }
     }
 
     static synchronized void expire(Context context, String token) {
         Session session = session(context, token);
         if (session != null && session.expiresAtMs <= System.currentTimeMillis()) {
-            stopPresentation(context.getApplicationContext(), session, true);
+            stopPresentation(context.getApplicationContext(), session, true,
+                    AlarmJournal.BY_TIMEOUT);
         }
     }
 
@@ -774,6 +796,7 @@ final class CriticalGlucoseAlarm {
                 neutralizeAndCancelCriticalNotifications(context, -1);
                 return false;
             }
+            AlarmJournal.ringing(context, session);
             startAudioWatchdog(context, session);
             return true;
         } catch (RuntimeException failure) {
@@ -904,7 +927,8 @@ final class CriticalGlucoseAlarm {
                     }
                     if (!canPost(app)) {
                         // A known permission/app-level block is definitive.
-                        stopPresentation(app, live, true);
+                        stopPresentation(app, live, true,
+                                AlarmJournal.BY_BLOCK);
                         return;
                     }
                     String activeChannel = activeNotificationChannel(app,
@@ -916,19 +940,23 @@ final class CriticalGlucoseAlarm {
                         missingControlSurfaceTicks++;
                         if (missingControlSurfaceTicks
                                 >= CONTROL_SURFACE_MISS_LIMIT) {
-                            stopPresentation(app, live, true);
+                            stopPresentation(app, live, true,
+                                AlarmJournal.BY_BLOCK);
                             return;
                         }
                     } else {
                         missingControlSurfaceTicks = 0;
                         if (!channelControlReady(app, activeChannel)) {
                             // A known disabled/downgraded channel is definitive.
-                            stopPresentation(app, live, true);
+                            stopPresentation(app, live, true,
+                                AlarmJournal.BY_BLOCK);
                             return;
                         }
                     }
                     CriticalAlarmAudioReliability.renewAudioWatchdogWakeLock(
                             audioWatchdogWakeLock);
+                    AlarmJournal.check(app, token,
+                            CriticalAlarmAudioPlayer.isPlaying(token));
                     boolean audible = CriticalAlarmAudioReliability
                             .ensureAudibleAlarmVolume(app,
                                     live.minimumVolumePercent);
@@ -964,7 +992,11 @@ final class CriticalGlucoseAlarm {
     }
 
     private static void stopPresentation(Context context, Session session,
-            boolean clear) {
+            boolean clear, String by) {
+        // Before the player is released, while its output is still known.
+        if (session != null) {
+            AlarmJournal.ended(context, session.token, by);
+        }
         CriticalAlarmSoundCatalog.stopPreview();
         stopSound(context);
         String endedToken = session == null ? "" : session.token;
@@ -1189,6 +1221,10 @@ final class CriticalGlucoseAlarm {
      * clearing preferences alone is not enough to stop an orphan alarm.
      */
     private static void clearInvalidState(Context context, Session stale) {
+        if (stale != null) {
+            AlarmJournal.ended(context, stale.token,
+                    AlarmJournal.BY_TIMEOUT);
+        }
         stopSound(context);
         String endedToken = stale == null || stale.token == null
                 ? "" : stale.token;

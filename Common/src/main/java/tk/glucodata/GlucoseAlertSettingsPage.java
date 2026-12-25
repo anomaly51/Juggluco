@@ -116,7 +116,8 @@ public final class GlucoseAlertSettingsPage {
         return (activeHub != null && activeHub.isShowingFor(activity))
                 || (activeDetail != null
                 && activeDetail.isShowingFor(activity))
-                || FullScreenAlertSettingsPage.isShowingFor(activity);
+                || FullScreenAlertSettingsPage.isShowingFor(activity)
+                || AlarmJournalPage.isShowingFor(activity);
     }
 
     static void onHostConfigurationChanged(MainActivity activity) {
@@ -127,6 +128,7 @@ public final class GlucoseAlertSettingsPage {
             activeDetail.reinflateForConfiguration();
         }
         FullScreenAlertSettingsPage.onHostConfigurationChanged(activity);
+        AlarmJournalPage.onHostConfigurationChanged(activity);
     }
 
     private boolean isShowingFor(MainActivity host) {
@@ -154,6 +156,7 @@ public final class GlucoseAlertSettingsPage {
                 activity.getString(R.string.settings_alarm_title), close));
 
         content.addView(overviewCard());
+        content.addView(journalCard());
         mandatoryCard = ClinicalUi.card(activity);
         content.addView(mandatoryCard);
 
@@ -239,6 +242,14 @@ public final class GlucoseAlertSettingsPage {
         int count = activeAlertCount();
         overviewTitle.setText(activity.getResources().getQuantityString(
                 R.plurals.glucose_alert_active_count, count, count));
+        return ClinicalUi.card(activity, row);
+    }
+
+    private View journalCard() {
+        LinearLayout row = ClinicalUi.actionRow(activity,
+                activity.getString(R.string.alarm_journal_title),
+                activity.getString(R.string.alarm_journal_entry_hint));
+        row.setOnClickListener(view -> AlarmJournalPage.show(activity));
         return ClinicalUi.card(activity, row);
     }
 

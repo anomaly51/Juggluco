@@ -4,6 +4,7 @@ import android.app.ActivityManager;
 import android.content.ContentResolver;
 import android.content.Context;
 import android.media.AudioAttributes;
+import android.media.AudioDeviceInfo;
 import android.media.AudioFocusRequest;
 import android.media.AudioManager;
 import android.media.MediaPlayer;
@@ -151,6 +152,36 @@ final class CriticalAlarmAudioPlayer {
 
     static synchronized boolean isPlaying(String token) {
         return owns(token) && playerIsPlayingLocked();
+    }
+
+    /** Where the running alarm is heard; empty when Android does not say. */
+    static synchronized String outputDevice() {
+        if (player == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
+            return "";
+        }
+        try {
+            AudioDeviceInfo device = player.getRoutedDevice();
+            if (device == null) return "";
+            switch (device.getType()) {
+                case AudioDeviceInfo.TYPE_BUILTIN_SPEAKER:
+                    return "speaker";
+                case AudioDeviceInfo.TYPE_BUILTIN_EARPIECE:
+                    return "earpiece";
+                case AudioDeviceInfo.TYPE_BLUETOOTH_A2DP:
+                case AudioDeviceInfo.TYPE_BLUETOOTH_SCO:
+                case AudioDeviceInfo.TYPE_BLE_HEADSET:
+                case AudioDeviceInfo.TYPE_BLE_SPEAKER:
+                    return "bluetooth";
+                case AudioDeviceInfo.TYPE_WIRED_HEADPHONES:
+                case AudioDeviceInfo.TYPE_WIRED_HEADSET:
+                case AudioDeviceInfo.TYPE_USB_HEADSET:
+                    return "headphones";
+                default:
+                    return "other";
+            }
+        } catch (RuntimeException unavailable) {
+            return "";
+        }
     }
 
     private static boolean startRuntimeLocked(Context app) {

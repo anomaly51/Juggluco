@@ -82,7 +82,8 @@ final class CriticalAlarmVolumeKeyController {
         // Do not move this call into LOCK. acknowledge() synchronously
         // publishes sessionChanged(null), which also enters this controller.
         boolean acknowledged = completed
-                && CriticalGlucoseAlarm.acknowledge(app, session.token);
+                && CriticalGlucoseAlarm.acknowledge(app, session.token,
+                AlarmJournal.BY_VOLUME_KEYS);
         // Once an eligible low-alarm sequence starts, consume down/up/repeat
         // events alike so presses one through four cannot make its alarm
         // stream quieter. Only initial ACTION_DOWN events advance GESTURE.
