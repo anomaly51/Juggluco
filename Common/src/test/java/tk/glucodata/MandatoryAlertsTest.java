@@ -41,6 +41,17 @@ public class MandatoryAlertsTest {
         static boolean low;
         static boolean high;
         static boolean loss;
+        static long[] stored = new long[0];
+
+        @Implementation
+        protected static long[] sensorReadings(long from, int limit) {
+            return stored;
+        }
+
+        @Implementation
+        protected static boolean getPredictiveCalibrationActive() {
+            return false;
+        }
 
         @Implementation
         protected static void __staticInitializer__() {}
@@ -198,6 +209,127 @@ public class MandatoryAlertsTest {
         assertFalse(own(line(90f, 88f, 86f, 85f)).shouldNotify());
     }
 
+    @Test public void warningStartsFromTheSensorNotFromTheLaggingLine() {
+        MandatoryAlerts.setEnabled(context, true);
+        // A fast rise: the sensor shows 9.9, the smoothed line only 9.0.
+        ForecastSnapshot lagging = line(162f, 166f, 169f, 171f);
+        assertFalse(own(lagging).shouldNotify());
+        ForecastRiskEvaluator.Decision high = own(lagging,
+                readings(lagging, 148, 151, 154, 157, 160, 163, 166, 169, 172,
+                        175, 178));
+        assertEquals(ForecastRiskEvaluator.Direction.HIGH, high.direction);
+        assertEquals(178f, high.currentMgDl, .01f);
+        assertEquals(7, high.leadMinutes);
+        assertEquals(198f, high.targetMgDl, .01f);
+
+        ForecastSnapshot falling = line(100f, 97f, 95f, 94f);
+        ForecastRiskEvaluator.Decision low = own(falling,
+                readings(falling, 110, 108, 106, 104, 102, 100, 98, 96, 94, 92,
+                        90));
+        assertEquals(ForecastRiskEvaluator.Direction.LOW, low.direction);
+        assertEquals(8, low.leadMinutes);
+    }
+
+    @Test public void nothingIsAheadOnceTheSensorIsPastTheLimit() {
+        MandatoryAlerts.setEnabled(context, true);
+        // The lagging line would still announce what has already happened.
+        ForecastSnapshot late = line(190f, 196f, 201f, 205f);
+        assertTrue(own(late).shouldNotify());
+        assertFalse(own(late, readings(late, 170, 174, 178, 182, 186, 190, 194,
+                197, 200, 203)).shouldNotify());
+        // Hovering at the limit does not announce it again and again.
+        ForecastSnapshot hovering = line(190f, 191f, 192f, 193f);
+        assertFalse(own(hovering, readings(hovering, 180, 184, 188, 192, 196,
+                199, 194, 195, 196, 197)).shouldNotify());
+        // One odd reading is not a direction.
+        ForecastSnapshot calm = line(150f, 150f, 150f, 150f);
+        assertFalse(own(calm, readings(calm, 150, 150, 150, 150, 150, 150, 150,
+                150, 150, 165)).shouldNotify());
+    }
+
+    @Test public void startedWarningLastsUntilGlucoseTurnsAround() {
+        MandatoryAlerts.setEnabled(context, true);
+        ForecastSnapshot at = line(100f, 100f, 100f, 100f);
+        // Falling more slowly now: no new warning, but not over either.
+        ForecastRiskEvaluator.Decision slower = own(at, readings(at, 104, 103,
+                103, 102, 102, 101, 101, 100, 100, 99));
+        assertFalse(slower.shouldNotify());
+        assertTrue(slower.stillHeadsTo(ForecastRiskEvaluator.Direction.LOW));
+        assertFalse(slower.stillHeadsTo(ForecastRiskEvaluator.Direction.HIGH));
+        ForecastRiskEvaluator.Decision turned = own(at, readings(at, 90, 91, 92,
+                93, 94, 95, 96, 97, 98, 99));
+        assertFalse(turned.stillHeadsTo(ForecastRiskEvaluator.Direction.LOW));
+    }
+
+    @Test public void ringingLowOutlastsOneSlowerMinute() {
+        boolean loaded = Applic.Nativesloaded;
+        Applic.Nativesloaded = true;
+        CriticalAlarmTestMedia.resetAndRegister(context);
+        try {
+            MandatoryAlerts.setEnabled(context, true);
+            PredictiveAlertCoordinator coordinator =
+                    PredictiveAlertCoordinator.get(context);
+            PredictiveAlertPreferences preferences =
+                    new PredictiveAlertPreferences(context);
+            deliver(coordinator, 0L, 108, 106, 104, 102, 100, 98, 96, 94, 92,
+                    90);
+            assertEquals(PredictiveAlertPreferences.DIRECTION_LOW,
+                    preferences.activeEpisodeDirection());
+            assertNotNull(CriticalGlucoseAlarm.currentSession(context));
+            deliver(coordinator, 1L, 95, 95, 94, 94, 93, 93, 92, 92, 91, 91);
+            assertEquals(PredictiveAlertPreferences.DIRECTION_LOW,
+                    preferences.activeEpisodeDirection());
+            assertNotNull(CriticalGlucoseAlarm.currentSession(context));
+            deliver(coordinator, 2L, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93);
+            assertEquals("", preferences.activeEpisodeDirection());
+            assertEquals(null, CriticalGlucoseAlarm.currentSession(context));
+        } finally {
+            Applic.Nativesloaded = loaded;
+            CriticalAlarmTestMedia.reset();
+        }
+    }
+
+    /** One forecast with a calm line; only the sensor shows the change. */
+    private static void deliver(PredictiveAlertCoordinator coordinator,
+            long minute, int... values) {
+        ForecastSnapshot calm = line(100f, 100f, 100f, 100f);
+        long at = calm.basedOnReadingAtMs + minute;
+        ForecastSnapshot forecast = new ForecastSnapshot("ready", at, at, 100f,
+                15, "trend-15-v1", 0f, shifted(calm.points, minute),
+                Collections.emptyList(), "", calm.alertAssessment);
+        long[] rows = new long[values.length * 4];
+        for (int i = 0; i < values.length; i++) {
+            rows[i * 4] = at - (values.length - 1 - i) * MINUTE;
+            rows[i * 4 + 1] = values[i];
+            rows[i * 4 + 3] = 1L;
+        }
+        ShadowNatives.stored = rows;
+        coordinator.onForecast(forecast, at);
+    }
+
+    private static List<ForecastSnapshot.Point> shifted(
+            List<ForecastSnapshot.Point> points, long byMs) {
+        List<ForecastSnapshot.Point> moved = new ArrayList<>();
+        for (ForecastSnapshot.Point point : points) {
+            moved.add(new ForecastSnapshot.Point(point.atMs + byMs,
+                    point.medianMgDl, point.lowMgDl, point.highMgDl));
+        }
+        return moved;
+    }
+
+    @Test public void withoutSensorHistoryTheLineIsStillUsed() {
+        MandatoryAlerts.setEnabled(context, true);
+        ForecastSnapshot rising = line(187f, 192f, 200f, 206f);
+        assertTrue(own(rising, readings(rising, 187)).shouldNotify());
+        // History that ends long before the forecast says nothing about now.
+        List<ForecastReading> old = new ArrayList<>();
+        for (int i = 0; i < 12; i++) {
+            old.add(ForecastReading.historical(rising.basedOnReadingAtMs
+                    - (30 - i) * MINUTE, 120, 0f));
+        }
+        assertTrue(own(rising, old).shouldNotify());
+    }
+
     @Test public void warningNamesTheUsersLimit() {
         MandatoryAlerts.setEnabled(context, true);
         ForecastSnapshot rising = line(187f, 192f, 200f, 206f);
@@ -210,13 +342,29 @@ public class MandatoryAlertsTest {
     }
 
     private ForecastRiskEvaluator.Decision own(ForecastSnapshot forecast) {
+        return own(forecast, Collections.emptyList());
+    }
+
+    private ForecastRiskEvaluator.Decision own(ForecastSnapshot forecast,
+            List<ForecastReading> recent) {
         return ForecastRiskEvaluator.evaluate(forecast,
                 new ForecastRiskEvaluator.Policy(true, true, true, 10, 10,
                         ForecastRiskEvaluator.SENSITIVITY_EARLY,
                         ForecastRiskEvaluator.SENSITIVITY_EARLY,
                         MandatoryAlerts.limitMgDl(context, true),
                         MandatoryAlerts.limitMgDl(context, false)),
-                forecast.basedOnReadingAtMs);
+                forecast.basedOnReadingAtMs, recent);
+    }
+
+    /** One sensor reading a minute, the last one at the forecast's anchor. */
+    private static List<ForecastReading> readings(ForecastSnapshot forecast,
+            int... values) {
+        List<ForecastReading> recent = new ArrayList<>();
+        for (int i = 0; i < values.length; i++) {
+            recent.add(ForecastReading.historical(forecast.basedOnReadingAtMs
+                    - (values.length - 1 - i) * MINUTE, values[i], 0f));
+        }
+        return recent;
     }
 
     /** Values now and 5, 10 and 15 minutes ahead; no server crossing. */

@@ -455,7 +455,7 @@ final class CriticalDisplayPayload {
         }
     }
 
-    private static List<ForecastReading> recentReadings(long readingAtMs) {
+    static List<ForecastReading> recentReadings(long readingAtMs) {
         if (readingAtMs <= 0L) return Collections.emptyList();
         try {
             long afterMs = Math.max(0L,

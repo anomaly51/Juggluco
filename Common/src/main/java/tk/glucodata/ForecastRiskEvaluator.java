@@ -1,5 +1,8 @@
 package tk.glucodata;
 
+import java.util.Collections;
+import java.util.List;
+
 /**
  * Pure policy layer for calibrated forecast threshold crossings.
  *
@@ -71,6 +74,8 @@ final class ForecastRiskEvaluator {
         final float intervalEdgeMgDl;
         final float targetMgDl;
         final String suppressionReason;
+        private boolean headsLow;
+        private boolean headsHigh;
 
         private Decision(Direction direction, String evidence, long anchorMs,
                 long crossingAtMs, int leadMinutes, float currentMgDl,
@@ -97,12 +102,24 @@ final class ForecastRiskEvaluator {
         boolean shouldNotify() {
             return direction != Direction.NONE;
         }
+
+        /** No new warning, but one already given on this side still holds. */
+        boolean stillHeadsTo(Direction side) {
+            return side == Direction.LOW ? headsLow
+                    : side == Direction.HIGH && headsHigh;
+        }
     }
 
     private ForecastRiskEvaluator() {}
 
     static Decision evaluate(ForecastSnapshot forecast, Policy policy,
             long nowMs) {
+        return evaluate(forecast, policy, nowMs, Collections.emptyList());
+    }
+
+    /** @param recent the phone's own readings, used with the user's limits */
+    static Decision evaluate(ForecastSnapshot forecast, Policy policy,
+            long nowMs, List<ForecastReading> recent) {
         if (policy == null || !policy.enabled) {
             return Decision.none("disabled");
         }
@@ -116,7 +133,7 @@ final class ForecastRiskEvaluator {
             return Decision.none("model_not_ready");
         }
         if (forecast.isTrendEstimate()) {
-            return evaluateTrend(forecast, policy, nowMs);
+            return evaluateTrend(forecast, policy, nowMs, recent);
         }
         ForecastSnapshot.AlertAssessment assessment =
                 forecast.alertAssessment;
@@ -165,7 +182,7 @@ final class ForecastRiskEvaluator {
     }
 
     private static Decision evaluateTrend(ForecastSnapshot forecast,
-            Policy policy, long nowMs) {
+            Policy policy, long nowMs, List<ForecastReading> recent) {
         ForecastSnapshot.AlertAssessment assessment = forecast.alertAssessment;
         float current = forecast.basedOnGlucoseMgDl;
         if (!"shadow".equals(assessment.monitoringStatus)
@@ -174,6 +191,12 @@ final class ForecastRiskEvaluator {
             return Decision.none("trend_not_available");
         }
         boolean ownLimits = policy.lowLimitMgDl < policy.highLimitMgDl;
+        SensorTrend sensor = ownLimits
+                ? SensorTrend.at(forecast.basedOnReadingAtMs, recent) : null;
+        if (sensor != null) {
+            return evaluateSensor(sensor, forecast.basedOnReadingAtMs, policy,
+                    nowMs);
+        }
         float lowTarget = ownLimits
                 ? policy.lowLimitMgDl : assessment.targetLowMgDl;
         float highTarget = ownLimits
@@ -210,6 +233,33 @@ final class ForecastRiskEvaluator {
                 "possible", forecast.basedOnReadingAtMs, crossing.crossingAtMs,
                 remainingLeadMinutes(crossing, nowMs), current,
                 crossing.predictedMedianMgDl, crossing.intervalEdgeMgDl, target, "");
+    }
+
+    /** The user's own limits against the sensor itself, not the line. */
+    private static Decision evaluateSensor(SensorTrend sensor, long anchorMs,
+            Policy policy, long nowMs) {
+        // The slope has one sign, so at most one side can be ahead.
+        boolean low = sensor.slope < 0f;
+        float limit = low ? policy.lowLimitMgDl : policy.highLimitMgDl;
+        int lead = (low ? policy.lowEnabled : policy.highEnabled)
+                ? sensor.minutesTo(limit, low, Math.min(
+                        low ? policy.lowHorizonMinutes
+                                : policy.highHorizonMinutes,
+                        ForecastSnapshot.TREND_HORIZON_MINUTES)) : 0;
+        long crossingAtMs = anchorMs + lead * 60_000L;
+        Decision decision;
+        if (lead == 0 || crossingAtMs <= nowMs) {
+            decision = Decision.none("no_trend_crossing");
+        } else {
+            float value = sensor.current + sensor.slope * lead;
+            decision = new Decision(low ? Direction.LOW : Direction.HIGH,
+                    "possible", anchorMs, crossingAtMs,
+                    (int) ((crossingAtMs - nowMs + 59_999L) / 60_000L),
+                    sensor.current, value, value, limit, "");
+        }
+        decision.headsLow = sensor.headsTo(policy.lowLimitMgDl, true);
+        decision.headsHigh = sensor.headsTo(policy.highLimitMgDl, false);
+        return decision;
     }
 
     /** First whole minute at which the drawn line is past the user's limit. */

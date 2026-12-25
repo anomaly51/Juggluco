@@ -4,6 +4,7 @@ import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
 
+import java.util.Collections;
 import java.util.List;
 
 /**
@@ -82,9 +83,15 @@ final class PredictiveAlertCoordinator {
                 MandatoryAlerts.limitMgDl(application, true),
                 MandatoryAlerts.limitMgDl(application, false));
         ForecastRiskEvaluator.Decision decision = ForecastRiskEvaluator.evaluate(
-                forecast, policy, nowMs);
+                forecast, policy, nowMs, advisory
+                        && MandatoryAlerts.enabled(application)
+                        ? CriticalDisplayPayload.recentReadings(
+                                forecast.basedOnReadingAtMs)
+                        : Collections.emptyList());
         if (!decision.shouldNotify()) {
-            if (advisory || canResolveEpisode(forecast, nowMs)) {
+            // One slower minute must not cut a ringing warning short.
+            if (advisory ? !decision.stillHeadsTo(activeDirection())
+                    : canResolveEpisode(forecast, nowMs)) {
                 clearEpisodeAndNotifications();
             }
             return;
@@ -404,6 +411,15 @@ final class PredictiveAlertCoordinator {
             direction = "";
             expiresAtMs = 0L;
         }
+    }
+
+    private ForecastRiskEvaluator.Direction activeDirection() {
+        String active = preferences.activeEpisodeDirection();
+        return PredictiveAlertPreferences.DIRECTION_LOW.equals(active)
+                ? ForecastRiskEvaluator.Direction.LOW
+                : PredictiveAlertPreferences.DIRECTION_HIGH.equals(active)
+                ? ForecastRiskEvaluator.Direction.HIGH
+                : ForecastRiskEvaluator.Direction.NONE;
     }
 
     private boolean canResolveEpisode(ForecastSnapshot forecast, long nowMs) {
