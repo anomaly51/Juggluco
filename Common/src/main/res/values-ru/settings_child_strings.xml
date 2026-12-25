@@ -304,6 +304,8 @@
     <string name="mandatory_alerts_title">Сигналы всегда включены</string>
     <string name="mandatory_alerts_hint">Низкий, высокий сахар и прогноз нельзя выключить. Звук как у будильника, даже в беззвучном режиме.</string>
     <string name="mandatory_alerts_own_limit">Ваш порог</string>
+    <string name="mandatory_alerts_forecast_low">Около %1$s сахар может стать ниже %2$s</string>
+    <string name="mandatory_alerts_forecast_high">Около %1$s сахар может стать выше %2$s</string>
     <string name="mandatory_alerts_forecast_body">Сейчас %1$s. Если всё пойдёт как сейчас, сахар перейдёт ваш порог %2$s.</string>
     <string name="mandatory_alerts_locked">Сначала выключите «Сигналы всегда включены»</string>
     <string name="mandatory_alerts_off_title">Выключить «Сигналы всегда включены»?</string>

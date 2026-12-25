@@ -6,7 +6,6 @@
     <string name="forecast_trend_advisory">По текущему тренду глюкоза может выйти за целевой диапазон. Проверьте текущее показание датчика.</string>
     <string name="forecast_trend_chart">Оценка тренда от %1$s до %2$s %3$s на %4$d минут.</string>
     <string name="forecast_trend_low_channel">Тренд · возможное снижение глюкозы</string>
-    <string name="forecast_trend_high_alarm_channel">Тренд · возможное повышение глюкозы (звук будильника)</string>
     <string name="forecast_trend_high_channel">Тренд · возможное повышение глюкозы</string>
     <string name="forecast_page_subtitle">Расчётная динамика на следующие 6 часов</string>
     <string name="forecast_refresh">Обновить прогноз</string>

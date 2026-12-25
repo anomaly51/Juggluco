@@ -8,10 +8,8 @@ import static org.robolectric.Shadows.shadowOf;
 
 import android.Manifest;
 import android.app.Application;
-import android.app.Notification;
 import android.app.NotificationManager;
 import android.content.Context;
-import android.media.AudioAttributes;
 import android.media.AudioManager;
 
 import java.lang.reflect.Field;
@@ -19,6 +17,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
+import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -94,6 +93,13 @@ public class MandatoryAlertsTest {
         ShadowNatives.loss = false;
     }
 
+    /** Alarm session, player and coordinator outlive one test's application. */
+    @After public void tearDown() throws Exception {
+        PredictiveAlertNotifier.cancelAll(context);
+        CriticalAlarmTestMedia.reset();
+        forgetCoordinator();
+    }
+
     @Test public void switchedOffAlertsStayOffUnlessTheModeIsChosen() {
         assertFalse(MandatoryAlerts.enabled(context));
         assertEquals(0, MandatoryAlerts.alarmCode(context, 0, 2.8f));
@@ -148,42 +154,42 @@ public class MandatoryAlertsTest {
         assertEquals(15, preferences.snapshot().highHorizonMinutes);
     }
 
-    @Test public void comingHighUsesTheAlarmSoundOnlyInThisMode() {
+    @Test public void comingLowAndHighOpenTheAlarmScreenOnlyInThisMode() {
         long now = System.currentTimeMillis();
-        ForecastSnapshot high = trend(now, false, 10);
-        ForecastRiskEvaluator.Decision decision =
-                ForecastRiskEvaluator.evaluate(high,
-                        new ForecastRiskEvaluator.Policy(true, true, true, 10,
-                                10, ForecastRiskEvaluator.SENSITIVITY_EARLY),
-                        now);
+        CriticalAlarmTestMedia.resetAndRegister(context);
         NotificationManager manager = (NotificationManager)
                 context.getSystemService(Context.NOTIFICATION_SERVICE);
+        for (boolean low : new boolean[] {true, false}) {
+            ForecastSnapshot coming = trend(now, low, 10);
+            ForecastRiskEvaluator.Decision decision =
+                    ForecastRiskEvaluator.evaluate(coming,
+                            new ForecastRiskEvaluator.Policy(true, true,
+                                    true, 10, 10,
+                                    ForecastRiskEvaluator.SENSITIVITY_EARLY),
+                            now);
+            MandatoryAlerts.setEnabled(context, false);
+            assertTrue(PredictiveAlertNotifier.show(context, decision,
+                    coming));
+            assertEquals(null, CriticalGlucoseAlarm.currentSession(context));
+            manager.cancelAll();
 
-        assertTrue(PredictiveAlertNotifier.show(context, decision, high));
-        assertFalse(usage(manager) == AudioAttributes.USAGE_ALARM);
-        manager.cancelAll();
-        MandatoryAlerts.setEnabled(context, true);
-        assertTrue(PredictiveAlertNotifier.show(context, decision, high));
-        assertEquals(AudioAttributes.USAGE_ALARM, usage(manager));
-    }
-
-    @Test public void comingLowBecomesARealAlarmInThisMode() {
-        long now = System.currentTimeMillis();
-        ForecastSnapshot low = trend(now, true, 10);
-        ForecastRiskEvaluator.Decision decision =
-                ForecastRiskEvaluator.evaluate(low,
-                        new ForecastRiskEvaluator.Policy(true, true, true, 10,
-                                10, ForecastRiskEvaluator.SENSITIVITY_EARLY),
-                        now);
-        MandatoryAlerts.setEnabled(context, true);
-        PredictiveAlertNotifier.show(context, decision, low);
-        // The silent alarm surface is used; its sound is the alarm player's.
-        NotificationManager manager = (NotificationManager)
-                context.getSystemService(Context.NOTIFICATION_SERVICE);
-        assertEquals(null, manager.getNotificationChannel(
-                "glucose_trend15_low"));
-        assertNotNull(manager.getNotificationChannel(
-                PredictiveAlertNotifier.LOW_CHANNEL_ID));
+            MandatoryAlerts.setEnabled(context, true);
+            assertTrue(PredictiveAlertNotifier.show(context, decision,
+                    coming));
+            CriticalGlucoseAlarm.Session session =
+                    CriticalGlucoseAlarm.currentSession(context);
+            assertNotNull(session);
+            assertEquals(CriticalGlucoseAlarm.SOURCE_PREDICTIVE,
+                    session.source);
+            assertEquals(low, session.low());
+            // It keeps ringing past the forecast's own six minutes.
+            assertTrue(session.expiresAtMs - now >= 15 * MINUTE);
+            assertNotNull(shadowOf(manager).getAllNotifications().get(0)
+                    .fullScreenIntent);
+            PredictiveAlertNotifier.cancelAll(context);
+            assertEquals(null, CriticalGlucoseAlarm.currentSession(context));
+            manager.cancelAll();
+        }
     }
 
     @Test public void forecastIsComparedWithTheLimitsTheUserSet() {
@@ -287,8 +293,6 @@ public class MandatoryAlertsTest {
             assertEquals(null, CriticalGlucoseAlarm.currentSession(context));
         } finally {
             Applic.Nativesloaded = loaded;
-            CriticalAlarmTestMedia.reset();
-            forgetCoordinator();
         }
     }
 
@@ -344,11 +348,11 @@ public class MandatoryAlertsTest {
     @Test public void warningNamesTheUsersLimit() {
         MandatoryAlerts.setEnabled(context, true);
         ForecastSnapshot rising = line(187f, 192f, 200f, 206f);
+        CriticalAlarmTestMedia.resetAndRegister(context);
         assertTrue(PredictiveAlertNotifier.show(context, own(rising), rising));
-        NotificationManager manager = (NotificationManager)
-                context.getSystemService(Context.NOTIFICATION_SERVICE);
-        String text = shadowOf(manager).getAllNotifications().get(0).extras
-                .getCharSequence(Notification.EXTRA_TEXT).toString();
+        String text = CriticalGlucoseAlarm.currentSession(context).body;
+        String title = CriticalGlucoseAlarm.currentSession(context).title;
+        assertTrue(title, title.contains("11.0") && title.contains(":"));
         assertTrue(text, text.contains("10.4") && text.contains("11.0"));
     }
 
@@ -401,13 +405,6 @@ public class MandatoryAlertsTest {
         MandatoryAlerts.makeAudible(context, null);
         assertEquals(audio.getStreamMaxVolume(AudioManager.STREAM_ALARM),
                 audio.getStreamVolume(AudioManager.STREAM_ALARM));
-    }
-
-    private static int usage(NotificationManager manager) {
-        List<Notification> shown = shadowOf(manager).getAllNotifications();
-        assertEquals(1, shown.size());
-        return manager.getNotificationChannel(shown.get(0).getChannelId())
-                .getAudioAttributes().getUsage();
     }
 
     private static ForecastSnapshot trend(long now, boolean low, int lead) {

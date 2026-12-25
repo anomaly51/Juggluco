@@ -9,15 +9,16 @@ import android.service.notification.StatusBarNotification;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
-import android.media.AudioAttributes;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.Settings;
+import android.text.format.DateFormat;
 
 import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
 import androidx.core.content.ContextCompat;
 
+import java.util.Date;
 import java.util.Locale;
 
 /** Routes likely forecasts to the shared alarm and possible ones to a HUN. */
@@ -30,7 +31,8 @@ final class PredictiveAlertNotifier {
             CriticalAlarmDiagnostics.PREDICTIVE_HIGH_CHANNEL_ID;
     private static final String TREND_LOW_CHANNEL_ID = "glucose_trend15_low";
     private static final String TREND_HIGH_CHANNEL_ID = "glucose_trend15_high";
-    private static final String TREND_HIGH_ALARM_CHANNEL_ID =
+    /** Used by 924-927 for a single tone; replaced by the alarm screen. */
+    private static final String OLD_HIGH_TONE_CHANNEL_ID =
             "glucose_trend_high_alarm";
     private static final int LOW_NOTIFICATION_ID = 8_201;
     private static final int HIGH_NOTIFICATION_ID = 8_202;
@@ -50,6 +52,10 @@ final class PredictiveAlertNotifier {
 
     static void ensureChannels(Context context) {
         CriticalGlucoseAlarm.ensureChannels(context);
+        if (supportsExpiringAlerts()) {
+            context.getSystemService(NotificationManager.class)
+                    .deleteNotificationChannel(OLD_HIGH_TONE_CHANNEL_ID);
+        }
     }
 
     private static String trendChannel(Context context, boolean low) {
@@ -61,29 +67,6 @@ final class PredictiveAlertNotifier {
                     context.getString(low ? R.string.forecast_trend_low_channel
                             : R.string.forecast_trend_high_channel),
                     NotificationManager.IMPORTANCE_DEFAULT);
-            channel.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
-            manager.createNotificationChannel(channel);
-        }
-        return id;
-    }
-
-    /** One short tone at alarm volume, heard with the ringer off. */
-    private static String trendHighAlarmChannel(Context context) {
-        String id = TREND_HIGH_ALARM_CHANNEL_ID;
-        NotificationManager manager = context.getSystemService(NotificationManager.class);
-        if (manager != null && manager.getNotificationChannel(id) == null) {
-            NotificationChannel channel = new NotificationChannel(id,
-                    context.getString(R.string.forecast_trend_high_alarm_channel),
-                    NotificationManager.IMPORTANCE_HIGH);
-            channel.setSound(Uri.parse("android.resource://"
-                            + context.getPackageName() + "/raw/highsoon"),
-                    new AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_ALARM)
-                            .setContentType(
-                                    AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                            .build());
-            channel.enableVibration(true);
-            channel.setBypassDnd(true);
             channel.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
             manager.createNotificationChannel(channel);
         }
@@ -145,18 +128,25 @@ final class PredictiveAlertNotifier {
         boolean advisory = forecast != null && forecast.isTrendEstimate();
         if (advisory && usesCriticalDelivery(decision)) return false;
         boolean low = decision.direction == ForecastRiskEvaluator.Direction.LOW;
-        // With "alerts always on" a coming low rings like a real alarm until
-        // stopped or the trend recovers. A coming high is common after meals: one audible tone.
+        // With "alerts always on" a coming low or high opens the same screen
+        // and rings like a real alarm until stopped, the trend recovers or
+        // the real alarm takes over.
         boolean mandatory = advisory && MandatoryAlerts.enabled(context);
-        boolean critical = usesCriticalDelivery(decision) || mandatory && low;
+        boolean critical = usesCriticalDelivery(decision) || mandatory;
         if (!advisory || critical) ensureChannels(context);
         String channel = advisory && !critical
-                ? (mandatory ? trendHighAlarmChannel(context)
-                        : trendChannel(context, low))
+                ? trendChannel(context, low)
                 : (low ? LOW_CHANNEL_ID : HIGH_CHANNEL_ID);
         if (!channelEnabled(context, channel)) return false;
         int notificationId = low ? LOW_NOTIFICATION_ID : HIGH_NOTIFICATION_ID;
-        String title = context.getString(low
+        // The screen may stay for minutes, so it names a time of day.
+        String title = mandatory ? context.getString(low
+                        ? R.string.mandatory_alerts_forecast_low
+                        : R.string.mandatory_alerts_forecast_high,
+                DateFormat.getTimeFormat(context).format(
+                        new Date(decision.crossingAtMs)),
+                glucose(context, decision.targetMgDl))
+                : context.getString(low
                         ? R.string.predictive_alert_low_title
                         : R.string.predictive_alert_high_title,
                 decision.leadMinutes);
@@ -167,7 +157,9 @@ final class PredictiveAlertNotifier {
                 : advisory ? context.getString(R.string.forecast_trend_advisory)
                 : notificationBody(context, decision);
         long postedAtMs = System.currentTimeMillis();
-        long timeoutMs = advisory
+        long timeoutMs = mandatory
+                ? ForecastSnapshot.TREND_HORIZON_MINUTES * 60_000L
+                : advisory
                 ? Math.min(decision.crossingAtMs,
                         decision.anchorMs + ForecastSnapshot.MAX_TREND_AGE_MS) - postedAtMs
                 : notificationTimeoutMs(decision, postedAtMs);

@@ -175,6 +175,12 @@ final class CriticalAlarmSurface extends LinearLayout {
                 View.ACCESSIBILITY_LIVE_REGION_ASSERTIVE);
         details.addView(direction, matchWrap(0));
         if (CriticalGlucoseAlarm.SOURCE_PREDICTIVE.equals(session.source)) {
+            if (!session.title.isEmpty()) {
+                // When it is expected: the big number is glucose now.
+                TextView when = text(session.title, 17, onSurface, true);
+                when.setGravity(Gravity.CENTER);
+                details.addView(when, matchWrap(5));
+            }
             TextView experimental = text(getString(
                     R.string.critical_alarm_banner_experimental),
                     13, onSurfaceVariant, false);

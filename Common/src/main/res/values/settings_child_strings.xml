@@ -304,6 +304,8 @@
     <string name="mandatory_alerts_title">Alerts always on</string>
     <string name="mandatory_alerts_hint">Low, high and forecast alerts cannot be switched off. They sound like an alarm clock, even in silent mode.</string>
     <string name="mandatory_alerts_own_limit">Your own limit</string>
+    <string name="mandatory_alerts_forecast_low">Glucose may go below %2$s around %1$s</string>
+    <string name="mandatory_alerts_forecast_high">Glucose may go above %2$s around %1$s</string>
     <string name="mandatory_alerts_forecast_body">Now %1$s. On the current trend glucose will pass your limit of %2$s.</string>
     <string name="mandatory_alerts_locked">Turn off “Alerts always on” first</string>
     <string name="mandatory_alerts_off_title">Turn off “Alerts always on”?</string>
