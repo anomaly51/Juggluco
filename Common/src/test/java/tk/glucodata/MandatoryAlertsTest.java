@@ -14,6 +14,7 @@ import android.content.Context;
 import android.media.AudioAttributes;
 import android.media.AudioManager;
 
+import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -261,10 +262,11 @@ public class MandatoryAlertsTest {
         assertFalse(turned.stillHeadsTo(ForecastRiskEvaluator.Direction.LOW));
     }
 
-    @Test public void ringingLowOutlastsOneSlowerMinute() {
+    @Test public void ringingLowOutlastsOneSlowerMinute() throws Exception {
         boolean loaded = Applic.Nativesloaded;
         Applic.Nativesloaded = true;
         CriticalAlarmTestMedia.resetAndRegister(context);
+        forgetCoordinator();
         try {
             MandatoryAlerts.setEnabled(context, true);
             PredictiveAlertCoordinator coordinator =
@@ -286,7 +288,16 @@ public class MandatoryAlertsTest {
         } finally {
             Applic.Nativesloaded = loaded;
             CriticalAlarmTestMedia.reset();
+            forgetCoordinator();
         }
+    }
+
+    /** The process-wide instance may belong to another test's application. */
+    private static void forgetCoordinator() throws Exception {
+        Field instance = PredictiveAlertCoordinator.class
+                .getDeclaredField("instance");
+        instance.setAccessible(true);
+        instance.set(null, null);
     }
 
     /** One forecast with a calm line; only the sensor shows the change. */
