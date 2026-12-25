@@ -54,14 +54,17 @@ extern "C" JNIEXPORT void  JNICALL   fromjava(setDoCalibrate)(JNIEnv *env, jclas
 extern "C" JNIEXPORT jboolean  JNICALL   fromjava(getDoCalibrate)(JNIEnv *env, jclass cl) {
     return settings->data()->DoCalibrate;
     }
+extern bool currentSensorCalibrated();
 extern "C" JNIEXPORT jboolean JNICALL fromjava(getPredictiveCalibrationActive)(
         JNIEnv *env, jclass cl) {
     // A calibrated layer is built independently of DoCalibrate. Keep the raw
     // backend forecast out of alert delivery whenever either calibrated live
-    // presentation can be visible.
-    return settings->data()->DoCalibrate
+    // presentation can be visible. The switches are often on without a single
+    // calibration; values are raw then and must not block the alerts.
+    return (settings->data()->DoCalibrate
             || settings->data()->showcalibratedstream
-            || settings->data()->showcalibratedscans;
+            || settings->data()->showcalibratedscans)
+            && currentSensorCalibrated();
     }
 extern "C" JNIEXPORT void  JNICALL   fromjava(setCalibratePast)(JNIEnv *env, jclass cl,jboolean val) {
     settings->data()->CalibratePast=val;

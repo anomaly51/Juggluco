@@ -612,10 +612,15 @@ static void stopGlucoseAlarm() {
     void mksound(int kind) {
         final Ringtone ring=//rings[kind];
                 mkring(Natives.readring(kind),kind);
-        final int duration=Natives.readalarmduration(kind);
+        // Reached for glucose only when Android refuses the alarm notification.
+        // "Alerts always on" must be heard even then.
+        final boolean mandatory=!isWearable&&(kind==0||kind==1||kind==5||kind==6)&&MandatoryAlerts.enabled(app);
+        if(mandatory)
+            MandatoryAlerts.makeAudible(app,ring);
+        final int duration=mandatory?Math.max(MandatoryAlerts.FALLBACK_SECONDS,Natives.readalarmduration(kind)):Natives.readalarmduration(kind);
         final boolean flash=Natives.alarmhasflash(kind);
-        final boolean sound=Natives.alarmhassound(kind);
-        final boolean vibration=Natives.alarmhasvibration(kind);
+        final boolean sound=mandatory||Natives.alarmhassound(kind);
+        final boolean vibration=mandatory||Natives.alarmhasvibration(kind);
         final boolean dist= isWearable || getalarmdisturb(kind);
 
         playringhier(ring,duration,sound,flash,vibration,dist,kind);

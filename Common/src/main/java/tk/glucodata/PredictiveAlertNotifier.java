@@ -9,6 +9,8 @@ import android.service.notification.StatusBarNotification;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.media.AudioAttributes;
+import android.net.Uri;
 import android.os.Build;
 import android.provider.Settings;
 
@@ -28,6 +30,8 @@ final class PredictiveAlertNotifier {
             CriticalAlarmDiagnostics.PREDICTIVE_HIGH_CHANNEL_ID;
     private static final String TREND_LOW_CHANNEL_ID = "glucose_trend15_low";
     private static final String TREND_HIGH_CHANNEL_ID = "glucose_trend15_high";
+    private static final String TREND_HIGH_ALARM_CHANNEL_ID =
+            "glucose_trend_high_alarm";
     private static final int LOW_NOTIFICATION_ID = 8_201;
     private static final int HIGH_NOTIFICATION_ID = 8_202;
     private static volatile long lowPossibleActiveUntilMs;
@@ -57,6 +61,29 @@ final class PredictiveAlertNotifier {
                     context.getString(low ? R.string.forecast_trend_low_channel
                             : R.string.forecast_trend_high_channel),
                     NotificationManager.IMPORTANCE_DEFAULT);
+            channel.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
+            manager.createNotificationChannel(channel);
+        }
+        return id;
+    }
+
+    /** One short tone at alarm volume, heard with the ringer off. */
+    private static String trendHighAlarmChannel(Context context) {
+        String id = TREND_HIGH_ALARM_CHANNEL_ID;
+        NotificationManager manager = context.getSystemService(NotificationManager.class);
+        if (manager != null && manager.getNotificationChannel(id) == null) {
+            NotificationChannel channel = new NotificationChannel(id,
+                    context.getString(R.string.forecast_trend_high_alarm_channel),
+                    NotificationManager.IMPORTANCE_HIGH);
+            channel.setSound(Uri.parse("android.resource://"
+                            + context.getPackageName() + "/raw/highsoon"),
+                    new AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_ALARM)
+                            .setContentType(
+                                    AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                            .build());
+            channel.enableVibration(true);
+            channel.setBypassDnd(true);
             channel.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
             manager.createNotificationChannel(channel);
         }
@@ -117,9 +144,15 @@ final class PredictiveAlertNotifier {
         }
         boolean advisory = forecast != null && forecast.isTrendEstimate();
         if (advisory && usesCriticalDelivery(decision)) return false;
-        if (!advisory) ensureChannels(context);
         boolean low = decision.direction == ForecastRiskEvaluator.Direction.LOW;
-        String channel = advisory ? trendChannel(context, low)
+        // With "alerts always on" a coming low rings like a real alarm until
+        // stopped or the trend recovers. A coming high is common after meals: one audible tone.
+        boolean mandatory = advisory && MandatoryAlerts.enabled(context);
+        boolean critical = usesCriticalDelivery(decision) || mandatory && low;
+        if (!advisory || critical) ensureChannels(context);
+        String channel = advisory && !critical
+                ? (mandatory ? trendHighAlarmChannel(context)
+                        : trendChannel(context, low))
                 : (low ? LOW_CHANNEL_ID : HIGH_CHANNEL_ID);
         if (!channelEnabled(context, channel)) return false;
         int notificationId = low ? LOW_NOTIFICATION_ID : HIGH_NOTIFICATION_ID;
@@ -136,7 +169,7 @@ final class PredictiveAlertNotifier {
                 : notificationTimeoutMs(decision, postedAtMs);
         if (timeoutMs <= 0L) return false;
 
-        if (usesCriticalDelivery(decision)) {
+        if (critical) {
             CriticalDisplayPayload displayPayload =
                     CriticalDisplayPayload.immediatePredictive(forecast,
                             decision, postedAtMs);

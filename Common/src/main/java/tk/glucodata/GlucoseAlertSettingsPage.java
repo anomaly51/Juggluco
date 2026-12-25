@@ -90,6 +90,7 @@ public final class GlucoseAlertSettingsPage {
     private final MainActivity activity;
     private final Runnable onClose;
     private FrameLayout root;
+    private LinearLayout mandatoryCard;
     private LinearLayout currentAlertCard;
     private LinearLayout forecastAlertCard;
     private LinearLayout signalAlertCard;
@@ -153,6 +154,8 @@ public final class GlucoseAlertSettingsPage {
                 activity.getString(R.string.settings_alarm_title), close));
 
         content.addView(overviewCard());
+        mandatoryCard = ClinicalUi.card(activity);
+        content.addView(mandatoryCard);
 
         content.addView(ClinicalUi.sectionLabel(activity,
                 activity.getString(R.string.glucose_alert_current_section)));
@@ -200,6 +203,8 @@ public final class GlucoseAlertSettingsPage {
     private void rebuildAlertRows() {
         if (currentAlertCard == null || forecastAlertCard == null
                 || signalAlertCard == null) return;
+        mandatoryCard.removeAllViews();
+        mandatoryCard.addView(mandatoryRow());
         currentAlertCard.removeAllViews();
         forecastAlertCard.removeAllViews();
         signalAlertCard.removeAllViews();
@@ -311,6 +316,12 @@ public final class GlucoseAlertSettingsPage {
                 R.string.glucose_alert_toggle_description,
                 activity.getString(kind.titleRes)));
         toggle.setOnCheckedChangeListener((button, checked) -> {
+            if (!checked && locked(activity, kind)) {
+                button.post(this::rebuildAlertRows);
+                Toast.makeText(activity, R.string.mandatory_alerts_locked,
+                        Toast.LENGTH_LONG).show();
+                return;
+            }
             if (!checked && kind.current() && isEnabled(kind)) {
                 // A stray thumb tap must not silently disable a current-value
                 // safety alarm. Restore persisted state while confirmation is
@@ -338,6 +349,43 @@ public final class GlucoseAlertSettingsPage {
         toggle.setThumbTintList(ClinicalUi.selectionTint(activity));
         toggle.setTrackTintList(ClinicalUi.switchTrackTint(activity));
         return toggle;
+    }
+
+    /** Signal loss keeps its own switch; everything about glucose is locked. */
+    private static boolean locked(MainActivity activity, Kind kind) {
+        return kind != Kind.SIGNAL_LOSS && MandatoryAlerts.enabled(activity);
+    }
+
+    private View mandatoryRow() {
+        CheckDirectionBox source = new CheckDirectionBox(activity);
+        source.setText(R.string.mandatory_alerts_title);
+        source.setChecked(MandatoryAlerts.enabled(activity));
+        source.setOnCheckedChangeListener((button, enabled) -> {
+            if (enabled) {
+                applyMandatory(true);
+                return;
+            }
+            new AlertDialog.Builder(activity)
+                    .setTitle(R.string.mandatory_alerts_off_title)
+                    .setMessage(R.string.mandatory_alerts_off_message)
+                    .setNegativeButton(R.string.cancel, null)
+                    .setPositiveButton(R.string.glucose_alert_disable_action,
+                            (dialog, which) -> applyMandatory(false))
+                    .setOnDismissListener(dialog -> rebuildAlertRows())
+                    .show();
+        });
+        return ClinicalUi.toggleRow(activity, source,
+                activity.getString(R.string.mandatory_alerts_hint));
+    }
+
+    private void applyMandatory(boolean enabled) {
+        MandatoryAlerts.setEnabled(activity, enabled);
+        if (enabled && !PredictiveAlertNotifier.canPost(activity)) {
+            activity.askNotify();
+        }
+        PredictiveAlertCoordinator.get(activity).onSettingsChanged();
+        ForecastRepository.get(activity).onTrendVisibilityChanged();
+        root.post(this::rebuildAlertRows);
     }
 
     private void confirmDisableCurrentAlert(Kind kind) {
@@ -1240,6 +1288,12 @@ public final class GlucoseAlertSettingsPage {
 
         private boolean save() {
             try {
+                if (!enabled.isChecked() && locked(activity, kind)) {
+                    enabled.setChecked(true);
+                    Toast.makeText(activity, R.string.mandatory_alerts_locked,
+                            Toast.LENGTH_LONG).show();
+                    return false;
+                }
                 if (kind.current()) {
                     float selectedThreshold = parsePositiveFloat(threshold);
                     short selectedRepeat = parseMinutes(repeat);
@@ -1498,6 +1552,7 @@ public final class GlucoseAlertSettingsPage {
         }
 
         private int minuteLabel(int minutes) {
+            if (minutes == 10) return R.string.glucose_alert_minutes_10;
             if (minutes == 15) return R.string.glucose_alert_minutes_15;
             if (minutes == 20) return R.string.glucose_alert_minutes_20;
             if (minutes == 30) return R.string.glucose_alert_minutes_30;

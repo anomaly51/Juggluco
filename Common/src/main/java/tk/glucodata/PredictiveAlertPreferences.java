@@ -26,7 +26,7 @@ final class PredictiveAlertPreferences {
     static final float TARGET_LOW_MMOL_L = 4.2f;
     static final float TARGET_HIGH_MMOL_L = 9.0f;
 
-    static final int[] HORIZON_OPTIONS_MINUTES = {15};
+    static final int[] HORIZON_OPTIONS_MINUTES = {10, 15};
     static final int[] COOLDOWN_OPTIONS_MINUTES = {15, 30, 60, 120};
 
     static final String PREFS_NAME = "predictive_alerts_v1";
@@ -58,10 +58,11 @@ final class PredictiveAlertPreferences {
     private static final int DEFAULT_HIGH_HORIZON_MINUTES = 15;
     private static final int DEFAULT_COOLDOWN_MINUTES = 60;
 
+    private final Context app;
     private final SharedPreferences preferences;
 
     PredictiveAlertPreferences(Context context) {
-        Context app = context.getApplicationContext();
+        app = context.getApplicationContext();
         preferences = app.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         migrateSharedDirectionPolicy();
         migrateNativeTargetOnce();
@@ -72,15 +73,17 @@ final class PredictiveAlertPreferences {
         // finished loading. Retrying here makes the one-time migration robust.
         migrateSharedDirectionPolicy();
         migrateNativeTargetOnce();
-        boolean enabled = effectiveEnabled();
+        boolean mandatory = MandatoryAlerts.enabled(app)
+                && PredictiveAlertNotifier.supportsExpiringAlerts();
+        boolean enabled = mandatory || effectiveEnabled();
         int lowSensitivity = directionSensitivity(true);
         int highSensitivity = directionSensitivity(false);
         int lowCooldown = directionCooldownMinutes(true);
         int highCooldown = directionCooldownMinutes(false);
         return new Snapshot(
                 enabled,
-                preferences.getBoolean(KEY_LOW_ENABLED, true),
-                preferences.getBoolean(KEY_HIGH_ENABLED, true),
+                mandatory || preferences.getBoolean(KEY_LOW_ENABLED, true),
+                mandatory || preferences.getBoolean(KEY_HIGH_ENABLED, true),
                 validOption(preferences.getInt(KEY_LOW_HORIZON,
                                 DEFAULT_LOW_HORIZON_MINUTES),
                         HORIZON_OPTIONS_MINUTES, DEFAULT_LOW_HORIZON_MINUTES),
@@ -357,8 +360,9 @@ final class PredictiveAlertPreferences {
 
     static boolean trendAlertsEnabled(Context context) {
         return PredictiveAlertNotifier.supportsExpiringAlerts()
-                && context.getApplicationContext().getSharedPreferences(
-                        PREFS_NAME, Context.MODE_PRIVATE).getBoolean(KEY_ENABLED, false);
+                && (MandatoryAlerts.enabled(context)
+                || context.getApplicationContext().getSharedPreferences(
+                        PREFS_NAME, Context.MODE_PRIVATE).getBoolean(KEY_ENABLED, false));
     }
 
     /** Copies the former shared policy into both direction-specific slots. */

@@ -329,14 +329,6 @@ public class PredictiveAlertEngineTest {
     }
 
     @Test
-    public void calibrationGateFailsClosedForMasterOrCalibratedDisplay() {
-        assertFalse(PredictiveAlertCoordinator.calibrationActive(false, false));
-        assertTrue(PredictiveAlertCoordinator.calibrationActive(true, false));
-        assertTrue(PredictiveAlertCoordinator.calibrationActive(false, true));
-        assertTrue(PredictiveAlertCoordinator.calibrationActive(true, true));
-    }
-
-    @Test
     public void runtimeDeliveryProofNeverComesFromPersistedEpisode() {
         Application application = RuntimeEnvironment.getApplication();
         PredictiveAlertPreferences stored =

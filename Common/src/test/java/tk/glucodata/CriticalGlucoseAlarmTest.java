@@ -1167,7 +1167,9 @@ public class CriticalGlucoseAlarmTest {
 
         String notifier = source(Paths.get("src", "main", "java", "tk",
                 "glucodata", "PredictiveAlertNotifier.java"));
-        assertTrue(notifier.contains("if (usesCriticalDelivery(decision))"));
+        assertTrue(notifier.contains(
+                "critical = usesCriticalDelivery(decision) || mandatory && low"));
+        assertTrue(notifier.contains("if (critical) {"));
         assertTrue(notifier.contains("CriticalGlucoseAlarm.showPredictive"));
     }
 
@@ -1195,7 +1197,7 @@ public class CriticalGlucoseAlarmTest {
         String notifier = source(Paths.get("src", "main", "java", "tk",
                 "glucodata", "PredictiveAlertNotifier.java"));
         int likelyStart = notifier.indexOf(
-                "if (usesCriticalDelivery(decision)) {");
+                "if (critical) {");
         int possibleStart = notifier.indexOf(
                 "Notification notification =", likelyStart);
         assertTrue(likelyStart >= 0);

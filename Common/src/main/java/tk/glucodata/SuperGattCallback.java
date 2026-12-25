@@ -292,6 +292,13 @@ static private int low(long tim,notGlucose    sglucose,float gl,float rate,int a
             return;
             }
         glucosealarms.setagealarm(timmsec,showtime);
+        if(!isWearable) {
+            try {
+                alarm=MandatoryAlerts.alarmCode(Applic.app,alarm,gl);
+            } catch(Throwable e) {
+                Log.stack(LOG_ID,"mandatory alerts",e);
+                }
+            }
         if(!isWearable&&mgdl>0) {
             // With smoothing on, the number, notification and current
             // low/high alarms follow the smoothed curve, not single spikes.

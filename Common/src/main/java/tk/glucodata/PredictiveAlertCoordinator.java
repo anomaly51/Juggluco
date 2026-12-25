@@ -226,20 +226,13 @@ final class PredictiveAlertCoordinator {
     static boolean localCalibrationActive() {
         if (!Applic.Nativesloaded) return true;
         try {
-            // A calibrated stream/scan layer is built independently from the
-            // calibration master switch. Both native states use a different
-            // display scale than the raw backend assessment.
-            return calibrationActive(Natives.getDoCalibrate(),
-                    Natives.getPredictiveCalibrationActive());
+            // Calibrated values use a different scale than the raw backend
+            // assessment. Native reports only calibrations that exist.
+            return Natives.getPredictiveCalibrationActive();
         } catch (Throwable error) {
             Log.stack("PredictiveAlerts", "localCalibrationActive", error);
             return true;
         }
-    }
-
-    static boolean calibrationActive(boolean doCalibrate,
-            boolean calibratedDisplayVisible) {
-        return doCalibrate || calibratedDisplayVisible;
     }
 
     private LegacySuppression updateLegacySuppression(

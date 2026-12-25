@@ -161,17 +161,21 @@ final class ForecastRiskEvaluator {
                 || current > assessment.targetHighMgDl) {
             return Decision.none("trend_not_available");
         }
-        int horizon = ForecastSnapshot.TREND_HORIZON_MINUTES;
+        int lowHorizon = Math.min(policy.lowHorizonMinutes,
+                ForecastSnapshot.TREND_HORIZON_MINUTES);
+        int highHorizon = Math.min(policy.highHorizonMinutes,
+                ForecastSnapshot.TREND_HORIZON_MINUTES);
         ForecastSnapshot.ThresholdCrossing low = policy.lowEnabled
                 ? valid(assessment.lowPossible, Direction.LOW, "possible",
-                        horizon, forecast.basedOnReadingAtMs, nowMs) : null;
+                        lowHorizon, forecast.basedOnReadingAtMs, nowMs) : null;
         ForecastSnapshot.ThresholdCrossing high = policy.highEnabled
                 ? valid(assessment.highPossible, Direction.HIGH, "possible",
-                        horizon, forecast.basedOnReadingAtMs, nowMs) : null;
+                        highHorizon, forecast.basedOnReadingAtMs, nowMs) : null;
         boolean useLow = prefer(low, high);
         ForecastSnapshot.ThresholdCrossing crossing = useLow ? low : high;
         float target = useLow ? assessment.targetLowMgDl : assessment.targetHighMgDl;
-        if (crossing == null || crossing.leadMinutes > horizon
+        if (crossing == null
+                || crossing.leadMinutes > ForecastSnapshot.TREND_HORIZON_MINUTES
                 || (useLow ? crossing.predictedMedianMgDl >= target
                            : crossing.predictedMedianMgDl <= target)) {
             return Decision.none("no_trend_crossing");
@@ -238,7 +242,7 @@ final class ForecastRiskEvaluator {
     }
 
     private static int clampHorizon(int value) {
-        return Math.max(15, Math.min(60, value));
+        return Math.max(10, Math.min(60, value));
     }
 
     private static int clampSensitivity(int value) {

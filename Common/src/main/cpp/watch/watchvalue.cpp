@@ -161,6 +161,18 @@ fromjava(recentCurrentSensorReadingTimes)(JNIEnv *env,jclass cl,
 int getglucosestr(double nonconvert,char *glucosestr,int maxglucosestr,int glucoselowest,int glucosehighest) ;
 
 #include "calibrate/Calibrator.hpp"
+
+/** Whether the user really calibrated the current sensor. */
+bool currentSensorCalibrated() {
+    const auto [hist,_]=getlaststream(time(nullptr));
+    if(!hist)
+        return false;
+    const ScanData *poll=hist->lastValidStream();
+    if(!poll)
+        return false;
+    auto calibrate= make_calibrator<ScanData>(hist);
+    return !isnan(calibrate.calibrateNowNoCheck(*poll));
+    }
 extern float threshold(float drate);
 extern "C" JNIEXPORT jobject  JNICALL   fromjava(lastglucose)(JNIEnv *env, jclass cl) {
 //    const uint32_t nu=time(nullptr);
